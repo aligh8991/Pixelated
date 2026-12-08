@@ -28,7 +28,13 @@ jobs:
           cache: npm
 
       - name: Install
-        run: npm ci
+        # npm ci needs package-lock.json; fall back to npm install
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install
+          fi
 
       - name: Build
         run: npm run build
