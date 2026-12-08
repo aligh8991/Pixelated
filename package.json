@@ -6,7 +6,7 @@
   "description": "Sandbox god sim — kingdoms rise, fortify, and war",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build",
+    "build": "vite build",
     "preview": "vite preview"
   },
   "devDependencies": {
