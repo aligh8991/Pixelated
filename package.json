@@ -1,0 +1,16 @@
+{
+  "name": "pixelated",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Sandbox god sim — kingdoms rise, fortify, and war",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.0",
+    "vite": "^6.0.0"
+  }
+}
