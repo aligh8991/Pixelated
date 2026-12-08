@@ -172,6 +172,9 @@ export function plantKingdom(w: World, folkIndex?: number): Kingdom | null {
     lord: NAMES[roll(w, NAMES.length)],
   };
 
+  // Register kingdom BEFORE spawning people (spawnPerson looks it up)
+  w.kingdoms.push(k);
+
   // Keep 2x2
   addBuilding(w, kid, 'keep', site.x, site.y, 2, 2, true);
   // Stockpile
@@ -194,7 +197,6 @@ export function plantKingdom(w: World, folkIndex?: number): Kingdom | null {
   // Wall plan ring
   planWallRing(w, k);
 
-  w.kingdoms.push(k);
   log(w, `${k.name} raises a keep under ${k.lord}.`, kid);
   return k;
 }
@@ -276,7 +278,7 @@ export function addBuilding(
 }
 
 export function spawnPerson(w: World, kid: number, x: number, y: number): Person {
-  const k = w.kingdoms.find((kk) => kk.id === kid)!;
+  const k = w.kingdoms.find((kk) => kk.id === kid);
   const p: Person = {
     id: w.nextId++,
     kid,
@@ -292,7 +294,7 @@ export function spawnPerson(w: World, kid: number, x: number, y: number): Person
     path: [],
     carrying: null,
     work: 0,
-    color: k.color,
+    color: k?.color ?? '#c47a3a',
     lx: x,
     ly: y,
     stuck: 0,
