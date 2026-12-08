@@ -24,20 +24,27 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: 22
-          cache: npm
+          node-version: '20'
+
+      - name: Debug tree
+        run: |
+          echo "PWD=$(pwd)"
+          ls -la
+          echo "--- package.json ---"
+          cat package.json
+          echo "--- src ---"
+          find src -type f | sort
 
       - name: Install
-        # npm ci needs package-lock.json; fall back to npm install
-        run: |
-          if [ -f package-lock.json ]; then
-            npm ci
-          else
-            npm install
-          fi
+        run: npm install --no-audit --no-fund
 
       - name: Build
-        run: npm run build
+        run: npx vite build
+
+      - name: Check dist
+        run: |
+          ls -la dist
+          test -f dist/index.html
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
