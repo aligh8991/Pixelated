@@ -1,5 +1,6 @@
 /**
- * Pixelated renderer — uses approved sprite sheets + procedural fallback
+ * Pixelated renderer — MiniWorldSprites pack
+ * Animated units, oriented walls, building variants
  */
 
 import {
@@ -7,7 +8,14 @@ import {
   type World, type Building, type Person,
 } from './types';
 import {
-  drawSprite, roleToSprite, buildingToSprite, treeSprite, spritesReady,
+  spritesReady,
+  kingdomColorName,
+  dirFromDelta,
+  drawUnit,
+  drawBuildingSprite,
+  drawTreeSprite,
+  drawBoar,
+  drawWallSegment,
 } from './sprites';
 
 const TS = 32;
@@ -28,28 +36,23 @@ function buildTileCache(): void {
     c.save(); c.translate(i * TS, 0); fn(); c.restore();
   };
   at(0, () => {
-    px(c, '#2b8fd4', 0, 0, 32, 32);
-    px(c, '#3aa0e0', 4, 6, 8, 3);
-    px(c, '#3aa0e0', 18, 16, 10, 3);
-    px(c, '#1a70b0', 0, 28, 32, 4);
+    px(c, '#3a9fd4', 0, 0, 32, 32);
+    px(c, '#4ab0e4', 4, 6, 8, 3);
+    px(c, '#2a80b4', 0, 28, 32, 4);
   });
   at(1, () => {
-    px(c, '#f2d48a', 0, 0, 32, 32);
-    px(c, '#ffe8a8', 6, 8, 6, 3);
+    px(c, '#e8d49a', 0, 0, 32, 32);
+    px(c, '#f0e0aa', 6, 8, 6, 3);
   });
   at(2, () => {
-    px(c, '#5ec24a', 0, 0, 32, 32);
-    px(c, '#6ed25a', 3, 4, 3, 3);
-    px(c, '#6ed25a', 16, 10, 3, 3);
-    px(c, '#4eb03a', 24, 22, 3, 3);
+    px(c, '#5cb84a', 0, 0, 32, 32);
+    px(c, '#6cc85a', 4, 5, 3, 3);
+    px(c, '#4ca83a', 20, 18, 3, 3);
   });
-  at(3, () => {
-    px(c, '#4eb03a', 0, 0, 32, 32);
-  });
+  at(3, () => px(c, '#4ca83a', 0, 0, 32, 32));
   at(4, () => {
-    px(c, '#5ec24a', 0, 0, 32, 32);
-    px(c, '#a0a0ae', 4, 12, 24, 16);
-    px(c, '#b8b8c4', 6, 8, 20, 10);
+    px(c, '#5cb84a', 0, 0, 32, 32);
+    px(c, '#9a9aaa', 4, 12, 24, 16);
   });
   at(5, () => {
     px(c, '#6cbc48', 0, 0, 32, 32);
@@ -57,7 +60,7 @@ function buildTileCache(): void {
       px(c, row % 2 ? '#d4b040' : '#e8c850', 2, 4 + row * 7, 28, 5);
     }
   });
-  for (let i = 6; i < 16; i++) at(i, () => px(c, '#5ec24a', 0, 0, 32, 32));
+  for (let i = 6; i < 16; i++) at(i, () => px(c, '#5cb84a', 0, 0, 32, 32));
   tilesReady = true;
 }
 
@@ -76,16 +79,29 @@ export function personInsideBuilding(w: World, p: Person): Building | null {
 
 function lodLevel(zoom: number): 0 | 1 | 2 {
   if (zoom < 0.45) return 0;
-  if (zoom < 0.9) return 1;
+  if (zoom < 0.85) return 1;
   return 2;
 }
 
-function charSize(zoom: number): number {
-  // Sprite units: keep small vs buildings (WorldBox ratio)
-  if (zoom < 0.45) return 14;
-  if (zoom < 0.75) return 20;
-  if (zoom < 1.2) return 28;
-  return 36;
+/** Unit draw scale — MiniWorld 16px base */
+function unitScale(zoom: number): number {
+  if (zoom < 0.45) return 1.2;
+  if (zoom < 0.85) return 1.6;
+  if (zoom < 1.3) return 2.0;
+  return 2.5;
+}
+
+function personDir(p: Person): { row: number; flip: boolean; moving: boolean } {
+  if (p.path && p.path.length > 0) {
+    const t = p.path[0];
+    const dx = t.x - p.x;
+    const dy = t.y - p.y;
+    if (Math.abs(dx) + Math.abs(dy) > 0.01) {
+      const d = dirFromDelta(dx, dy);
+      return { ...d, moving: true };
+    }
+  }
+  return { row: 0, flip: false, moving: false };
 }
 
 export function drawWorld(
@@ -99,9 +115,11 @@ export function drawWorld(
   const cam = w.camera;
   const zoom = cam.zoom;
   const lod = lodLevel(zoom);
-  const cSize = charSize(zoom);
+  const uScale = unitScale(zoom);
+  const timeMs = performance.now();
   const shakeX = w.shake > 0 ? (Math.random() - 0.5) * 8 * w.shake : 0;
   const shakeY = w.shake > 0 ? (Math.random() - 0.5) * 8 * w.shake : 0;
+  const useSprites = spritesReady();
 
   ctx.save();
   ctx.imageSmoothingEnabled = false;
@@ -122,6 +140,7 @@ export function drawWorld(
   const x1 = Math.min(MAP_W, Math.ceil(cam.x + canvasW / (2 * zoom * TILE)) + margin);
   const y1 = Math.min(MAP_H, Math.ceil(cam.y + canvasH / (2 * zoom * TILE)) + margin);
 
+  // Terrain
   for (let y = y0; y < y1; y++) {
     for (let x = x0; x < x1; x++) {
       const t = w.terrain[y * MAP_W + x];
@@ -132,7 +151,6 @@ export function drawWorld(
 
   type Item = { y: number; z: number; draw: () => void };
   const list: Item[] = [];
-  const useSprites = spritesReady();
 
   // Trees
   if (lod >= 1) {
@@ -147,24 +165,20 @@ export function drawWorld(
         }
         if (covered) continue;
         const seed = (x * 73856093) ^ (y * 19349663);
-        const ox = ((seed & 7) - 3) * 0.12;
-        const oy = (((seed >> 3) & 7) - 3) * 0.1;
+        const ox = ((seed & 7) - 3) * 0.1;
+        const oy = (((seed >> 3) & 7) - 3) * 0.08;
         const variant = (seed >> 6) & 7;
-        const scale = 0.85 + ((seed >> 8) & 3) * 0.08;
+        const sc = 1.6 + ((seed >> 8) & 3) * 0.25;
         list.push({
           y: y + 0.95 + oy,
           z: 0,
           draw: () => {
             const cx = (x + 0.5 + ox) * TILE;
-            const cy = (y + 0.95 + oy) * TILE;
-            const th = TILE * 1.15 * scale;
-            if (useSprites && drawSprite(ctx, treeSprite(variant), cx, cy, th)) return;
-            // fallback blob tree
-            ctx.fillStyle = '#6a4020';
-            ctx.fillRect(cx - 2, cy - th * 0.3, 4, th * 0.3);
+            const cy = (y + 0.98 + oy) * TILE;
+            if (useSprites && drawTreeSprite(ctx, cx, cy, sc, variant)) return;
             ctx.fillStyle = '#2a9a38';
             ctx.beginPath();
-            ctx.arc(cx, cy - th * 0.45, th * 0.35, 0, Math.PI * 2);
+            ctx.arc(cx, cy - 10, 8, 0, Math.PI * 2);
             ctx.fill();
           },
         });
@@ -194,23 +208,15 @@ export function drawWorld(
         draw: () => {
           const cx = p.x * TILE;
           const cy = p.y * TILE;
-          if (lod === 1) {
-            // mid LOD: small colored dot / mini sprite
-            if (useSprites && drawSprite(ctx, roleToSprite(p.role), cx, cy, cSize * 0.7)) return;
-            ctx.fillStyle = p.color;
-            ctx.fillRect(cx - 3, cy - 6, 6, 6);
+          const color = kingdomColorName(p.kid);
+          const { row, flip, moving } = personDir(p);
+          const sc = lod === 1 ? uScale * 0.85 : uScale;
+          if (useSprites && drawUnit(ctx, p.role, color, cx, cy, sc, row, flip, timeMs + p.id * 37, moving)) {
             return;
           }
-          if (useSprites && drawSprite(ctx, roleToSprite(p.role), cx, cy, cSize)) {
-            // kingdom color sash overlay
-            ctx.fillStyle = p.color;
-            ctx.globalAlpha = 0.55;
-            ctx.fillRect(cx - cSize * 0.12, cy - cSize * 0.45, cSize * 0.24, cSize * 0.08);
-            ctx.globalAlpha = 1;
-            return;
-          }
-          // procedural fallback
-          drawPersonFallback(ctx, p, cSize);
+          // fallback
+          ctx.fillStyle = p.color;
+          ctx.fillRect(cx - 4, cy - 10, 8, 10);
         },
       });
     }
@@ -221,16 +227,10 @@ export function drawWorld(
         draw: () => {
           const cx = wolf.x * TILE;
           const cy = wolf.y * TILE;
-          ctx.fillStyle = 'rgba(0,0,0,0.2)';
-          ctx.beginPath();
-          ctx.ellipse(cx, cy + 1, 6, 2, 0, 0, Math.PI * 2);
-          ctx.fill();
+          const flip = (wolf.id & 1) === 0;
+          if (useSprites && drawBoar(ctx, cx, cy, uScale, timeMs + wolf.id * 50, flip)) return;
           ctx.fillStyle = '#5a5a62';
-          ctx.fillRect(cx - 7, cy - 6, 14, 8);
-          ctx.fillStyle = '#4a4a52';
-          ctx.fillRect(cx + 3, cy - 9, 7, 6);
-          ctx.fillStyle = '#e04040';
-          ctx.fillRect(cx + 7, cy - 7, 2, 2);
+          ctx.fillRect(cx - 6, cy - 6, 12, 8);
         },
       });
     }
@@ -253,26 +253,7 @@ export function drawWorld(
   list.sort((a, b) => (a.y - b.y) || (a.z - b.z));
   for (const item of list) item.draw();
 
-  // Kingdom banners
-  for (const k of w.kingdoms) {
-    const bx = (k.keepX + 1.2) * TILE;
-    const by = (k.keepY + 0.15) * TILE;
-    if (useSprites && drawSprite(ctx, 'banner', bx, by, TILE * 0.7)) {
-      // tint flag with kingdom color
-      ctx.fillStyle = k.color;
-      ctx.globalAlpha = 0.35;
-      ctx.fillRect(bx - 6, by - TILE * 0.55, 14, 12);
-      ctx.globalAlpha = 1;
-    } else {
-      ctx.fillStyle = '#3a2810';
-      ctx.fillRect(bx - 1, by - 20, 3, 20);
-      ctx.fillStyle = k.banner;
-      ctx.fillRect(bx + 2, by - 20, 8, 6);
-      ctx.fillStyle = k.color;
-      ctx.fillRect(bx + 2, by - 19, 7, 4);
-    }
-  }
-
+  // Selected nameplate
   if (lod === 2 && w.selected.type === 'person') {
     const p = w.people.find((pp) => pp.id === w.selected.id);
     if (p && !personInsideBuilding(w, p)) {
@@ -280,7 +261,7 @@ export function drawWorld(
       ctx.font = 'bold 11px system-ui,sans-serif';
       const tw = ctx.measureText(label).width;
       const lx = p.x * TILE - tw / 2 - 5;
-      const ly = p.y * TILE - cSize - 12;
+      const ly = p.y * TILE - 16 * uScale - 8;
       ctx.fillStyle = '#1a2430f0';
       ctx.fillRect(lx, ly, tw + 10, 14);
       ctx.strokeStyle = p.color;
@@ -307,6 +288,7 @@ function drawBuilding(
   const bh = b.h * TILE;
   const cx = px0 + bw / 2;
   const cy = py0 + bh;
+  const color = kingdomColorName(b.kid);
 
   if (lod === 0) {
     const k = w.kingdoms.find((kk) => kk.id === b.kid);
@@ -315,38 +297,42 @@ function drawBuilding(
     return;
   }
 
-  const key = buildingToSprite(b.kind);
-  // Scale sprite to cover building footprint height with a bit of overhang
-  let targetH = Math.max(bh * 1.15, TILE * 1.1);
-  if (b.kind === 'keep' || b.kind === 'banner') targetH = Math.max(bh * 1.35, TILE * 2.2);
-  if (b.kind === 'palisade') targetH = bh * 1.05;
-  if (b.kind === 'farm') targetH = bh * 1.0;
-  if (b.kind === 'stockpile' || b.kind === 'quarry') targetH = Math.max(bh * 1.1, TILE * 1.0);
-
-  if (key && useSprites && drawSprite(ctx, key, cx, cy, targetH)) {
-    // progress / hp bars
-    if (lod === 2) {
-      if (!b.done) {
-        ctx.fillStyle = '#0008';
-        ctx.fillRect(px0, py0 - 4, bw, 3);
-        ctx.fillStyle = '#e8c04a';
-        ctx.fillRect(px0, py0 - 4, bw * b.progress, 3);
-      } else if (b.hp < b.maxHp) {
-        ctx.fillStyle = '#0008';
-        ctx.fillRect(px0, py0 - 4, bw, 3);
-        ctx.fillStyle = b.hp < b.maxHp * 0.4 ? '#c44' : '#4c4';
-        ctx.fillRect(px0, py0 - 4, bw * (b.hp / b.maxHp), 3);
-      }
+  // Walls / palisades — orient by footprint
+  if (b.kind === 'palisade' || b.kind === 'wall' || b.kind === 'gate') {
+    const vertical = b.h > b.w;
+    if (useSprites && drawWallSegment(ctx, px0, py0, bw, bh, vertical)) {
+      drawBuildBars(ctx, b, px0, py0, bw, lod);
+      return;
     }
-    return;
   }
 
-  // Procedural fallback (simple)
+  let targetH = Math.max(bh * 1.05, TILE * 0.9);
+  if (b.kind === 'keep' || b.kind === 'banner') targetH = Math.max(bh * 1.2, TILE * 1.8);
+  if (b.kind === 'tower') targetH = Math.max(bh * 1.4, TILE * 1.5);
+  if (b.kind === 'farm') targetH = bh;
+
+  // Construction: fade / scale incomplete
+  if (!b.done && b.kind !== 'farm') {
+    ctx.save();
+    ctx.globalAlpha = 0.35 + 0.65 * b.progress;
+    const ok = useSprites && drawBuildingSprite(ctx, b.kind, color, cx, cy, targetH * (0.7 + 0.3 * b.progress), b.id);
+    ctx.restore();
+    if (ok) {
+      drawBuildBars(ctx, b, px0, py0, bw, lod);
+      return;
+    }
+  } else {
+    if (useSprites && drawBuildingSprite(ctx, b.kind, color, cx, cy, targetH, b.id)) {
+      drawBuildBars(ctx, b, px0, py0, bw, lod);
+      return;
+    }
+  }
+
+  // Fallback box
   const k = w.kingdoms.find((kk) => kk.id === b.kid);
-  const roof = k?.color ?? '#c45a32';
-  ctx.fillStyle = '#d4a05a';
+  ctx.fillStyle = '#c4a06a';
   ctx.fillRect(px0 + 4, py0 + bh * 0.4, bw - 8, bh * 0.55);
-  ctx.fillStyle = roof;
+  ctx.fillStyle = k?.color ?? '#c45a32';
   ctx.beginPath();
   ctx.moveTo(px0 + 2, py0 + bh * 0.42);
   ctx.lineTo(px0 + bw / 2, py0 + 2);
@@ -355,23 +341,26 @@ function drawBuilding(
   ctx.fill();
 }
 
-function drawPersonFallback(ctx: CanvasRenderingContext2D, p: Person, size: number): void {
-  const s = size * 0.45;
-  const cx = p.x * TILE;
-  const cy = p.y * TILE;
-  ctx.fillStyle = 'rgba(0,0,0,0.22)';
-  ctx.beginPath();
-  ctx.ellipse(cx, cy + 1, s * 0.3, s * 0.09, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#2a2420';
-  ctx.fillRect(cx - s * 0.13, cy - s * 0.1, Math.max(1, s * 0.09), s * 0.16);
-  ctx.fillRect(cx + s * 0.04, cy - s * 0.1, Math.max(1, s * 0.09), s * 0.16);
-  ctx.fillStyle = p.color;
-  ctx.fillRect(cx - s * 0.15, cy - s * 0.44, s * 0.3, s * 0.32);
-  ctx.fillStyle = '#f0d0b0';
-  ctx.fillRect(cx - s * 0.13, cy - s * 0.7, s * 0.26, s * 0.24);
-  ctx.fillStyle = '#4a3020';
-  ctx.fillRect(cx - s * 0.13, cy - s * 0.74, s * 0.26, s * 0.09);
+function drawBuildBars(
+  ctx: CanvasRenderingContext2D,
+  b: Building,
+  px0: number,
+  py0: number,
+  bw: number,
+  lod: number
+): void {
+  if (lod < 2) return;
+  if (!b.done) {
+    ctx.fillStyle = '#0008';
+    ctx.fillRect(px0, py0 - 4, bw, 3);
+    ctx.fillStyle = '#e8c04a';
+    ctx.fillRect(px0, py0 - 4, bw * b.progress, 3);
+  } else if (b.hp < b.maxHp) {
+    ctx.fillStyle = '#0008';
+    ctx.fillRect(px0, py0 - 4, bw, 3);
+    ctx.fillStyle = b.hp < b.maxHp * 0.4 ? '#c44' : '#4c4';
+    ctx.fillRect(px0, py0 - 4, bw * (b.hp / b.maxHp), 3);
+  }
 }
 
 export function drawMinimap(
@@ -389,11 +378,11 @@ export function drawMinimap(
   for (let ty = 0; ty < MAP_H; ty++) {
     for (let tx = 0; tx < MAP_W; tx++) {
       const t = w.terrain[ty * MAP_W + tx];
-      let color = '#5ec24a';
-      if (t === T.WATER) color = '#2b8fd4';
-      else if (t === T.SAND) color = '#f2d48a';
-      else if (t === T.FOREST) color = '#2a9a38';
-      else if (t === T.ROCK) color = '#a0a0ae';
+      let color = '#5cb84a';
+      if (t === T.WATER) color = '#3a9fd4';
+      else if (t === T.SAND) color = '#e8d49a';
+      else if (t === T.FOREST) color = '#2a8a38';
+      else if (t === T.ROCK) color = '#9a9aaa';
       else if (t === T.FARM) color = '#e8c850';
       ctx.fillStyle = color;
       ctx.fillRect(x + tx * scale, y + ty * scale, Math.ceil(scale), Math.ceil(scale));
