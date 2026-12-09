@@ -2,7 +2,7 @@
 
 export const MAP_W = 96;
 export const MAP_H = 96;
-export const TILE = 16; // world tile size in pixels
+export const TILE = 32; // finer pixels for WorldBox-like detail
 export const CHAR_SIZE = 8; // half-size characters (was 16)
 export const YEAR = 48; // ticks per year
 export const TICK_DT = 0.1;

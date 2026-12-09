@@ -72,7 +72,7 @@ export function createWorld(seed = Date.now() & 0xffff): World {
     tool: 'pan',
     paintTerrain: T.GRASS,
     chronicle: [],
-    camera: { x: MAP_W / 2, y: MAP_H / 2, zoom: 1.2 },
+    camera: { x: MAP_W / 2, y: MAP_H / 2, zoom: 0.65 },
     shake: 0,
     flash: 0,
     paused: false,
