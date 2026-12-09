@@ -1,6 +1,6 @@
 /**
- * Pixelated renderer — finer grid (TILE=32), WorldBox size ratios
- * Units ~1/3–1/4 of a keep tile; soft huts; dense readable detail
+ * Pixelated renderer — matches approved custom art sheets
+ * Soft huts, tiny high-contrast units, round trees (TILE=32)
  */
 
 import {
@@ -8,7 +8,7 @@ import {
   type World, type Building, type Person,
 } from './types';
 
-const TS = 32; // terrain atlas cell matches TILE for crisp pixels
+const TS = 32;
 let tileCanvas: HTMLCanvasElement | null = null;
 let tilesReady = false;
 
@@ -24,6 +24,14 @@ function blob(c: CanvasRenderingContext2D, col: string, cx: number, cy: number, 
   c.fill();
 }
 
+function shade(hex: string, factor: number): string {
+  if (!hex.startsWith('#') || hex.length < 7) return hex;
+  const r = Math.min(255, Math.max(0, Math.round(parseInt(hex.slice(1, 3), 16) * factor)));
+  const g = Math.min(255, Math.max(0, Math.round(parseInt(hex.slice(3, 5), 16) * factor)));
+  const b = Math.min(255, Math.max(0, Math.round(parseInt(hex.slice(5, 7), 16) * factor)));
+  return `rgb(${r},${g},${b})`;
+}
+
 function buildTileCache(): void {
   tileCanvas = document.createElement('canvas');
   tileCanvas.width = TS * 16;
@@ -36,7 +44,6 @@ function buildTileCache(): void {
     c.restore();
   };
 
-  // 0 water
   at(0, () => {
     px(c, '#2b8fd4', 0, 0, 32, 32);
     px(c, '#3aa0e0', 4, 6, 8, 3);
@@ -44,55 +51,36 @@ function buildTileCache(): void {
     px(c, '#5ab8f0', 12, 22, 6, 2);
     px(c, '#1a70b0', 0, 28, 32, 4);
   });
-
-  // 1 sand
   at(1, () => {
     px(c, '#f2d48a', 0, 0, 32, 32);
     px(c, '#ffe8a8', 6, 8, 6, 3);
     px(c, '#e0c070', 20, 20, 8, 3);
-    px(c, '#ffe8a8', 24, 6, 4, 2);
   });
-
-  // 2 grass
   at(2, () => {
     px(c, '#5ec24a', 0, 0, 32, 32);
     px(c, '#6ed25a', 3, 4, 3, 3);
     px(c, '#6ed25a', 16, 10, 3, 3);
     px(c, '#4eb03a', 24, 22, 3, 3);
     px(c, '#7ee06a', 10, 20, 2, 5);
-    px(c, '#7ee06a', 28, 6, 2, 4);
-    px(c, '#4eb03a', 8, 28, 5, 2);
   });
-
-  // 3 forest floor (trees drawn as props)
   at(3, () => {
     px(c, '#4eb03a', 0, 0, 32, 32);
     px(c, '#5ec24a', 4, 6, 3, 3);
     px(c, '#3e9830', 20, 24, 5, 3);
-    px(c, '#6ed25a', 14, 14, 2, 3);
   });
-
-  // 4 rock
   at(4, () => {
     px(c, '#5ec24a', 0, 0, 32, 32);
     px(c, '#a0a0ae', 4, 12, 24, 16);
     px(c, '#b8b8c4', 6, 8, 20, 10);
     px(c, '#787888', 8, 22, 16, 6);
-    px(c, '#d0d0d8', 10, 10, 5, 3);
   });
-
-  // 5 farm
   at(5, () => {
     px(c, '#6cbc48', 0, 0, 32, 32);
     for (let row = 0; row < 4; row++) {
       px(c, row % 2 ? '#d4b040' : '#e8c850', 2, 4 + row * 7, 28, 5);
     }
   });
-
-  for (let i = 6; i < 16; i++) {
-    at(i, () => px(c, '#5ec24a', 0, 0, 32, 32));
-  }
-
+  for (let i = 6; i < 16; i++) at(i, () => px(c, '#5ec24a', 0, 0, 32, 32));
   tilesReady = true;
 }
 
@@ -115,7 +103,6 @@ function lodLevel(zoom: number): 0 | 1 | 2 {
   return 2;
 }
 
-/** WorldBox ratio: unit height ~ 10–14px at TILE=32 (much smaller than a tile) */
 function charSize(zoom: number): number {
   if (zoom < 0.45) return 6;
   if (zoom < 0.75) return 9;
@@ -168,7 +155,6 @@ export function drawWorld(
   type Item = { y: number; z: number; draw: () => void };
   const list: Item[] = [];
 
-  // Trees as varied soft props
   if (lod >= 1) {
     for (let y = y0; y < y1; y++) {
       for (let x = x0; x < x1; x++) {
@@ -225,7 +211,7 @@ export function drawWorld(
         draw: () => {
           if (lod === 1) {
             ctx.fillStyle = p.color;
-            const s = Math.max(4, cSize * 0.45);
+            const s = Math.max(4, cSize * 0.4);
             ctx.fillRect(p.x * TILE - s / 2, p.y * TILE - s, s, s);
           } else {
             drawPerson(ctx, p, cSize);
@@ -264,7 +250,6 @@ export function drawWorld(
   list.sort((a, b) => (a.y - b.y) || (a.z - b.z));
   for (const item of list) item.draw();
 
-  // Banners
   for (const k of w.kingdoms) {
     const bx = (k.keepX + 1.15) * TILE;
     const by = k.keepY * TILE - (lod === 0 ? 4 : 16);
@@ -305,29 +290,23 @@ function drawTree(
   variant: number,
   lod: number
 ): void {
-  const s = TILE * 0.72 * scale;
+  const s = TILE * 0.7 * scale;
+  // Trunk
   ctx.fillStyle = '#6a4020';
-  ctx.fillRect(cx - 2 * scale, cy - s * 0.32, 4 * scale, s * 0.38);
+  ctx.fillRect(cx - 2.5 * scale, cy - s * 0.3, 5 * scale, s * 0.36);
 
   if (lod < 2) {
-    blob(ctx, '#2a9a38', cx, cy - s * 0.42, s * 0.4);
+    blob(ctx, '#2a9a38', cx, cy - s * 0.4, s * 0.38);
     return;
   }
 
-  const r = s * (0.36 + variant * 0.025);
-  blob(ctx, '#1a8030', cx - 3, cy - s * 0.38, r * 0.85);
-  blob(ctx, '#2a9a38', cx + 3, cy - s * 0.42, r * 0.9);
-  blob(ctx, '#38b048', cx, cy - s * 0.52, r);
-  blob(ctx, '#48c858', cx + 1, cy - s * 0.48, r * 0.5);
-  blob(ctx, 'rgba(180,255,160,0.3)', cx - 1, cy - s * 0.58, r * 0.28);
-}
-
-function shade(hex: string, factor: number): string {
-  if (!hex.startsWith('#') || hex.length < 7) return hex;
-  const r = Math.min(255, Math.max(0, Math.round(parseInt(hex.slice(1, 3), 16) * factor)));
-  const g = Math.min(255, Math.max(0, Math.round(parseInt(hex.slice(3, 5), 16) * factor)));
-  const b = Math.min(255, Math.max(0, Math.round(parseInt(hex.slice(5, 7), 16) * factor)));
-  return `rgb(${r},${g},${b})`;
+  // Soft multi-layer canopy (art sheet style)
+  const r = s * (0.34 + variant * 0.03);
+  blob(ctx, '#1a8030', cx - 4, cy - s * 0.36, r * 0.9);
+  blob(ctx, '#228b22', cx + 4, cy - s * 0.4, r * 0.95);
+  blob(ctx, '#2a9a38', cx, cy - s * 0.5, r * 1.05);
+  blob(ctx, '#3cb371', cx + 2, cy - s * 0.46, r * 0.55);
+  blob(ctx, 'rgba(180,255,160,0.35)', cx - 2, cy - s * 0.56, r * 0.3);
 }
 
 function drawBuildingProp(
@@ -338,8 +317,8 @@ function drawBuildingProp(
 ): void {
   const k = w.kingdoms.find((kk) => kk.id === b.kid);
   const roof = k?.color ?? '#c45a32';
-  const wall = '#d4924a';
-  const wallHi = '#e8a85a';
+  const wall = '#d4a05a';
+  const wallHi = '#e8b86a';
   const door = '#5a3a20';
   const px0 = b.x * TILE;
   const py0 = b.y * TILE;
@@ -353,150 +332,144 @@ function drawBuildingProp(
   }
 
   if (b.kind === 'keep' || b.kind === 'banner') {
-    // Soft shadow
+    // Shadow
     ctx.fillStyle = 'rgba(0,0,0,0.2)';
-    ctx.fillRect(px0 + 4, py0 + bh - 4, bw - 4, 5);
+    ctx.beginPath();
+    ctx.ellipse(px0 + bw / 2, py0 + bh - 2, bw * 0.42, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
 
-    // Walls with more pixel detail
+    // Soft rounded wall body
     ctx.fillStyle = wall;
-    ctx.fillRect(px0 + 4, py0 + bh * 0.38, bw - 8, bh * 0.58);
+    roundRect(ctx, px0 + 5, py0 + bh * 0.36, bw - 10, bh * 0.58, 4);
     ctx.fillStyle = wallHi;
-    ctx.fillRect(px0 + 4, py0 + bh * 0.38, bw - 8, 5);
-    // Wall edge lines
-    ctx.fillStyle = '#c07a3a';
-    ctx.fillRect(px0 + 4, py0 + bh * 0.38, 2, bh * 0.58);
-    ctx.fillRect(px0 + bw - 6, py0 + bh * 0.38, 2, bh * 0.58);
+    roundRect(ctx, px0 + 5, py0 + bh * 0.36, bw - 10, 6, 3);
 
-    // Roof
+    // Roof — soft triangle, kingdom color
     ctx.fillStyle = roof;
     ctx.beginPath();
-    ctx.moveTo(px0 + 1, py0 + bh * 0.4);
-    ctx.lineTo(px0 + bw / 2, py0 + 2);
-    ctx.lineTo(px0 + bw - 1, py0 + bh * 0.4);
+    ctx.moveTo(px0 + 2, py0 + bh * 0.4);
+    ctx.lineTo(px0 + bw / 2, py0 + 1);
+    ctx.lineTo(px0 + bw - 2, py0 + bh * 0.4);
     ctx.closePath();
     ctx.fill();
-    ctx.fillStyle = shade(roof, 1.18);
+    ctx.fillStyle = shade(roof, 1.2);
     ctx.beginPath();
-    ctx.moveTo(px0 + 6, py0 + bh * 0.38);
+    ctx.moveTo(px0 + 8, py0 + bh * 0.38);
     ctx.lineTo(px0 + bw / 2, py0 + 6);
-    ctx.lineTo(px0 + bw * 0.52, py0 + bh * 0.38);
+    ctx.lineTo(px0 + bw * 0.55, py0 + bh * 0.38);
     ctx.closePath();
     ctx.fill();
-    // Roof ridge
-    ctx.fillStyle = shade(roof, 0.75);
-    ctx.fillRect(px0 + bw / 2 - 1, py0 + 4, 2, bh * 0.34);
 
-    // Door with frame
-    const dw = Math.max(6, bw * 0.2);
+    // Door
+    const dw = Math.max(7, bw * 0.18);
     ctx.fillStyle = '#3a2810';
-    ctx.fillRect(px0 + bw / 2 - dw / 2 - 1, py0 + bh * 0.58, dw + 2, bh * 0.38);
+    roundRect(ctx, px0 + bw / 2 - dw / 2 - 1, py0 + bh * 0.58, dw + 2, bh * 0.36, 2);
     ctx.fillStyle = door;
-    ctx.fillRect(px0 + bw / 2 - dw / 2, py0 + bh * 0.6, dw, bh * 0.35);
+    roundRect(ctx, px0 + bw / 2 - dw / 2, py0 + bh * 0.6, dw, bh * 0.33, 2);
 
     if (lod === 2) {
-      // Windows with panes
-      ctx.fillStyle = '#3a5a70';
-      ctx.fillRect(px0 + 8, py0 + bh * 0.48, 7, 7);
-      ctx.fillRect(px0 + bw - 15, py0 + bh * 0.48, 7, 7);
-      ctx.fillStyle = '#80e0ff';
-      ctx.fillRect(px0 + 9, py0 + bh * 0.49, 5, 5);
-      ctx.fillRect(px0 + bw - 14, py0 + bh * 0.49, 5, 5);
-      ctx.fillStyle = '#5a7a90';
-      ctx.fillRect(px0 + 11, py0 + bh * 0.49, 1, 5);
-      ctx.fillRect(px0 + 9, py0 + bh * 0.51, 5, 1);
-
+      // Windows
+      drawWindow(ctx, px0 + 10, py0 + bh * 0.48, 8);
+      drawWindow(ctx, px0 + bw - 18, py0 + bh * 0.48, 8);
       // Chimney
       ctx.fillStyle = '#787888';
-      ctx.fillRect(px0 + bw * 0.72, py0 + 3, 5, 12);
+      ctx.fillRect(px0 + bw * 0.7, py0 + 2, 6, 14);
       ctx.fillStyle = '#9090a0';
-      ctx.fillRect(px0 + bw * 0.72 - 1, py0 + 2, 7, 3);
+      ctx.fillRect(px0 + bw * 0.7 - 1, py0 + 1, 8, 4);
     }
   } else if (b.kind === 'farm') {
     for (let row = 0; row < b.h; row++) {
       ctx.fillStyle = '#e8c850';
-      ctx.fillRect(px0 + 2, py0 + row * TILE + 6, bw - 4, 6);
+      ctx.fillRect(px0 + 2, py0 + row * TILE + 6, bw - 4, 7);
       ctx.fillStyle = '#d4b040';
-      ctx.fillRect(px0 + 2, py0 + row * TILE + 14, bw - 4, 5);
+      ctx.fillRect(px0 + 2, py0 + row * TILE + 15, bw - 4, 5);
       ctx.fillStyle = '#f8e070';
-      for (let i = 0; i < 4; i++) {
-        ctx.fillRect(px0 + 6 + i * 8, py0 + row * TILE + 8, 2, 2);
-      }
+      for (let i = 0; i < 5; i++) ctx.fillRect(px0 + 5 + i * 7, py0 + row * TILE + 8, 2, 2);
     }
   } else if (b.kind === 'palisade') {
-    for (let i = 0; i < Math.ceil(bw / 7); i++) {
-      const sx = px0 + i * 7 + 1;
+    for (let i = 0; i < Math.ceil(bw / 8); i++) {
+      const sx = px0 + i * 8 + 1;
       ctx.fillStyle = '#8a5828';
-      ctx.fillRect(sx, py0 + 6, 5, bh - 6);
+      ctx.fillRect(sx, py0 + 8, 6, bh - 8);
       ctx.fillStyle = '#c48840';
-      ctx.fillRect(sx, py0 + 2, 5, 7);
+      ctx.fillRect(sx, py0 + 2, 6, 9);
       ctx.fillStyle = '#e0a050';
-      ctx.fillRect(sx + 1, py0 + 2, 3, 3);
+      ctx.fillRect(sx + 1, py0 + 2, 4, 4);
+      // point
+      ctx.fillStyle = '#c48840';
+      ctx.beginPath();
+      ctx.moveTo(sx, py0 + 3);
+      ctx.lineTo(sx + 3, py0);
+      ctx.lineTo(sx + 6, py0 + 3);
+      ctx.fill();
     }
   } else if (b.kind === 'wall' || b.kind === 'gate' || b.kind === 'tower') {
     ctx.fillStyle = '#888898';
-    ctx.fillRect(px0 + 2, py0 + 5, bw - 4, bh - 5);
+    roundRect(ctx, px0 + 2, py0 + 6, bw - 4, bh - 6, 2);
     ctx.fillStyle = '#a8a8b4';
-    ctx.fillRect(px0 + 2, py0 + 5, bw - 4, 6);
-    // brick lines
+    ctx.fillRect(px0 + 2, py0 + 6, bw - 4, 7);
     if (lod === 2) {
       ctx.fillStyle = '#707080';
-      for (let ly = 12; ly < bh - 4; ly += 8) {
-        ctx.fillRect(px0 + 3, py0 + ly, bw - 6, 1);
-      }
+      for (let ly = 14; ly < bh - 4; ly += 9) ctx.fillRect(px0 + 4, py0 + ly, bw - 8, 1);
     }
     if (b.kind === 'gate') {
       ctx.fillStyle = '#2a4a1a';
-      ctx.fillRect(px0 + bw * 0.22, py0 + 10, bw * 0.56, bh - 10);
+      roundRect(ctx, px0 + bw * 0.2, py0 + 12, bw * 0.6, bh - 12, 2);
       ctx.fillStyle = '#3a5a2a';
-      ctx.fillRect(px0 + bw * 0.28, py0 + 14, bw * 0.44, bh - 16);
+      roundRect(ctx, px0 + bw * 0.28, py0 + 16, bw * 0.44, bh - 18, 2);
     }
     if (b.kind === 'tower' && lod === 2) {
       ctx.fillStyle = '#606070';
-      ctx.fillRect(px0 + 3, py0, 5, 8);
-      ctx.fillRect(px0 + bw - 8, py0, 5, 8);
-      ctx.fillRect(px0 + bw / 2 - 2, py0, 4, 6);
-      ctx.fillStyle = '#80e0ff';
-      ctx.fillRect(px0 + bw / 2 - 3, py0 + 12, 6, 5);
+      ctx.fillRect(px0 + 3, py0, 6, 10);
+      ctx.fillRect(px0 + bw - 9, py0, 6, 10);
+      ctx.fillRect(px0 + bw / 2 - 3, py0, 6, 8);
+      drawWindow(ctx, px0 + bw / 2 - 4, py0 + 14, 8);
     }
   } else if (b.kind === 'stockpile') {
     ctx.fillStyle = '#e0b040';
-    ctx.fillRect(px0 + 3, py0 + bh * 0.42, bw * 0.38, bh * 0.5);
+    roundRect(ctx, px0 + 3, py0 + bh * 0.42, bw * 0.4, bh * 0.5, 2);
     ctx.fillStyle = '#f0c850';
-    ctx.fillRect(px0 + 3, py0 + bh * 0.42, bw * 0.38, 4);
+    ctx.fillRect(px0 + 3, py0 + bh * 0.42, bw * 0.4, 5);
     ctx.fillStyle = '#9898a0';
-    ctx.fillRect(px0 + bw * 0.48, py0 + bh * 0.48, bw * 0.42, bh * 0.44);
+    roundRect(ctx, px0 + bw * 0.48, py0 + bh * 0.48, bw * 0.42, bh * 0.44, 2);
     ctx.fillStyle = '#a06830';
-    ctx.fillRect(px0 + 6, py0 + bh * 0.22, bw - 12, bh * 0.28);
+    roundRect(ctx, px0 + 6, py0 + bh * 0.2, bw - 12, bh * 0.28, 2);
   } else if (b.kind === 'quarry') {
     ctx.fillStyle = '#909098';
-    ctx.fillRect(px0 + 3, py0 + 10, bw - 6, bh - 10);
+    roundRect(ctx, px0 + 3, py0 + 10, bw - 6, bh - 10, 3);
     ctx.fillStyle = '#b0b0b8';
     ctx.fillRect(px0 + 5, py0 + 6, bw - 10, 8);
   } else if (b.kind === 'ram') {
     ctx.fillStyle = '#a06830';
-    ctx.fillRect(px0 + 3, py0 + bh * 0.48, bw - 6, bh * 0.38);
+    roundRect(ctx, px0 + 3, py0 + bh * 0.48, bw - 6, bh * 0.38, 2);
     ctx.fillStyle = '#704818';
-    ctx.fillRect(px0, py0 + bh * 0.58, 8, 8);
+    ctx.fillRect(px0, py0 + bh * 0.58, 9, 9);
   } else if (b.kind === 'catapult') {
     ctx.fillStyle = '#a06830';
-    ctx.fillRect(px0 + 3, py0 + bh * 0.55, bw - 6, 7);
+    ctx.fillRect(px0 + 3, py0 + bh * 0.55, bw - 6, 8);
     ctx.fillStyle = '#704818';
     ctx.fillRect(px0 + bw / 2 - 3, py0 + 6, 6, bh * 0.55);
   } else {
-    // small hut
-    ctx.fillStyle = 'rgba(0,0,0,0.15)';
-    ctx.fillRect(px0 + 3, py0 + bh - 3, bw - 3, 4);
+    // Generic small hut matching art sheet
+    ctx.fillStyle = 'rgba(0,0,0,0.18)';
+    ctx.beginPath();
+    ctx.ellipse(px0 + bw / 2, py0 + bh - 1, bw * 0.4, 4, 0, 0, Math.PI * 2);
+    ctx.fill();
     ctx.fillStyle = wall;
-    ctx.fillRect(px0 + 3, py0 + bh * 0.4, bw - 6, bh * 0.55);
+    roundRect(ctx, px0 + 4, py0 + bh * 0.38, bw - 8, bh * 0.56, 3);
     ctx.fillStyle = roof;
     ctx.beginPath();
-    ctx.moveTo(px0 + 1, py0 + bh * 0.42);
+    ctx.moveTo(px0 + 2, py0 + bh * 0.4);
     ctx.lineTo(px0 + bw / 2, py0 + 2);
-    ctx.lineTo(px0 + bw - 1, py0 + bh * 0.42);
+    ctx.lineTo(px0 + bw - 2, py0 + bh * 0.4);
     ctx.closePath();
     ctx.fill();
     ctx.fillStyle = door;
-    ctx.fillRect(px0 + bw / 2 - 3, py0 + bh * 0.62, 6, bh * 0.3);
+    roundRect(ctx, px0 + bw / 2 - 3, py0 + bh * 0.6, 6, bh * 0.3, 1);
+    if (lod === 2) {
+      drawWindow(ctx, px0 + 7, py0 + bh * 0.48, 5);
+      drawWindow(ctx, px0 + bw - 12, py0 + bh * 0.48, 5);
+    }
   }
 
   if (lod === 2) {
@@ -514,95 +487,111 @@ function drawBuildingProp(
   }
 }
 
-/**
- * WorldBox-like unit: tiny, high-contrast, head/body/legs/shadow/prop
- * Footprint stays small vs TILE=32 buildings
- */
+function roundRect(
+  ctx: CanvasRenderingContext2D,
+  x: number, y: number, w: number, h: number, r: number
+): void {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function drawWindow(ctx: CanvasRenderingContext2D, x: number, y: number, s: number): void {
+  ctx.fillStyle = '#3a5a70';
+  ctx.fillRect(x, y, s, s);
+  ctx.fillStyle = '#80e0ff';
+  ctx.fillRect(x + 1, y + 1, s - 2, s - 2);
+  ctx.fillStyle = '#5a7a90';
+  ctx.fillRect(x + s / 2 - 0.5, y + 1, 1, s - 2);
+  ctx.fillRect(x + 1, y + s / 2 - 0.5, s - 2, 1);
+}
+
+/** Tiny WorldBox-ratio unit matching approved character sheet */
 function drawPerson(ctx: CanvasRenderingContext2D, p: Person, size: number): void {
   const s = size;
   const cx = p.x * TILE;
   const cy = p.y * TILE;
   const military = p.role === 'spear' || p.role === 'archer' || p.role === 'rammer';
 
-  // Soft oval shadow
+  // Shadow
   ctx.fillStyle = 'rgba(0,0,0,0.22)';
   ctx.beginPath();
-  ctx.ellipse(cx, cy + 1, s * 0.32, s * 0.1, 0, 0, Math.PI * 2);
+  ctx.ellipse(cx, cy + 1, s * 0.3, s * 0.09, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Legs (thin)
+  // Legs
   ctx.fillStyle = '#2a2420';
-  ctx.fillRect(cx - s * 0.14, cy - s * 0.12, Math.max(1, s * 0.1), s * 0.18);
-  ctx.fillRect(cx + s * 0.04, cy - s * 0.12, Math.max(1, s * 0.1), s * 0.18);
+  ctx.fillRect(cx - s * 0.13, cy - s * 0.1, Math.max(1, s * 0.09), s * 0.16);
+  ctx.fillRect(cx + s * 0.04, cy - s * 0.1, Math.max(1, s * 0.09), s * 0.16);
 
   // Body
   if (military) {
     ctx.fillStyle = '#6a6a78';
-    ctx.fillRect(cx - s * 0.18, cy - s * 0.48, s * 0.36, s * 0.36);
-    // kingdom sash
+    ctx.fillRect(cx - s * 0.17, cy - s * 0.46, s * 0.34, s * 0.34);
     ctx.fillStyle = p.color;
-    ctx.fillRect(cx - s * 0.18, cy - s * 0.36, s * 0.36, Math.max(1, s * 0.07));
-    // shoulder pads
+    ctx.fillRect(cx - s * 0.17, cy - s * 0.34, s * 0.34, Math.max(1, s * 0.07));
     ctx.fillStyle = '#8a8a98';
-    ctx.fillRect(cx - s * 0.2, cy - s * 0.48, s * 0.08, s * 0.1);
-    ctx.fillRect(cx + s * 0.12, cy - s * 0.48, s * 0.08, s * 0.1);
+    ctx.fillRect(cx - s * 0.19, cy - s * 0.46, s * 0.08, s * 0.1);
+    ctx.fillRect(cx + s * 0.11, cy - s * 0.46, s * 0.08, s * 0.1);
   } else {
     ctx.fillStyle = p.color;
-    ctx.fillRect(cx - s * 0.16, cy - s * 0.46, s * 0.32, s * 0.34);
+    ctx.fillRect(cx - s * 0.15, cy - s * 0.44, s * 0.3, s * 0.32);
   }
 
-  // Head (skin)
+  // Head
   ctx.fillStyle = '#f0d0b0';
-  const hw = s * 0.28;
-  ctx.fillRect(cx - hw / 2, cy - s * 0.72, hw, s * 0.26);
+  const hw = s * 0.26;
+  ctx.fillRect(cx - hw / 2, cy - s * 0.7, hw, s * 0.24);
 
-  // Eyes (tiny when large enough)
   if (s >= 11) {
     ctx.fillStyle = '#2a2020';
-    ctx.fillRect(cx - s * 0.08, cy - s * 0.62, 1, 1);
-    ctx.fillRect(cx + s * 0.04, cy - s * 0.62, 1, 1);
+    ctx.fillRect(cx - s * 0.07, cy - s * 0.6, 1, 1);
+    ctx.fillRect(cx + s * 0.04, cy - s * 0.6, 1, 1);
   }
 
-  // Hair or helmet
+  // Hair / helmet
   if (military) {
     ctx.fillStyle = '#8a8a98';
-    ctx.fillRect(cx - hw / 2 - 1, cy - s * 0.76, hw + 2, s * 0.12);
+    ctx.fillRect(cx - hw / 2 - 1, cy - s * 0.74, hw + 2, s * 0.11);
     ctx.fillStyle = '#5a5a68';
-    ctx.fillRect(cx - s * 0.06, cy - s * 0.66, s * 0.12, s * 0.05);
+    ctx.fillRect(cx - s * 0.05, cy - s * 0.64, s * 0.1, s * 0.05);
   } else {
     ctx.fillStyle = '#4a3020';
-    ctx.fillRect(cx - hw / 2, cy - s * 0.76, hw, s * 0.1);
+    ctx.fillRect(cx - hw / 2, cy - s * 0.74, hw, s * 0.09);
   }
 
-  // Role prop
+  // Props
   if (p.role === 'spear') {
     ctx.fillStyle = '#c8c8d0';
-    ctx.fillRect(cx + s * 0.16, cy - s * 0.8, 2, s * 0.65);
+    ctx.fillRect(cx + s * 0.15, cy - s * 0.78, 2, s * 0.62);
     ctx.fillStyle = '#a0a0a8';
-    ctx.fillRect(cx + s * 0.14, cy - s * 0.8, 4, 2);
+    ctx.fillRect(cx + s * 0.13, cy - s * 0.78, 4, 2);
   } else if (p.role === 'archer') {
     ctx.fillStyle = '#8a5828';
-    ctx.fillRect(cx - s * 0.24, cy - s * 0.45, 2, s * 0.3);
-    ctx.fillStyle = '#c8c8d0';
-    ctx.fillRect(cx - s * 0.22, cy - s * 0.5, 1, s * 0.08);
+    ctx.fillRect(cx - s * 0.22, cy - s * 0.42, 2, s * 0.28);
   } else if (p.role === 'mason') {
     ctx.fillStyle = '#b0b0b8';
-    ctx.fillRect(cx + s * 0.14, cy - s * 0.32, 3, 3);
+    ctx.fillRect(cx + s * 0.13, cy - s * 0.3, 3, 3);
   } else if (p.role === 'farmer') {
     ctx.fillStyle = '#e8c040';
-    ctx.fillRect(cx - s * 0.26, cy - s * 0.28, 3, 3);
+    ctx.fillRect(cx - s * 0.24, cy - s * 0.26, 3, 3);
   } else if (p.role === 'woodcutter') {
     ctx.fillStyle = '#5a3820';
-    ctx.fillRect(cx + s * 0.16, cy - s * 0.5, 2, s * 0.35);
+    ctx.fillRect(cx + s * 0.15, cy - s * 0.48, 2, s * 0.32);
   }
 
   if (p.carrying?.wood) {
     ctx.fillStyle = '#a06830';
-    ctx.fillRect(cx - s * 0.26, cy - s * 0.32, 3, 3);
+    ctx.fillRect(cx - s * 0.24, cy - s * 0.3, 3, 3);
   }
   if (p.carrying?.stone) {
     ctx.fillStyle = '#909098';
-    ctx.fillRect(cx - s * 0.26, cy - s * 0.32, 3, 3);
+    ctx.fillRect(cx - s * 0.24, cy - s * 0.3, 3, 3);
   }
 }
 
@@ -612,14 +601,14 @@ function drawWolf(ctx: CanvasRenderingContext2D, x: number, y: number, size: num
   const cy = y * TILE;
   ctx.fillStyle = 'rgba(0,0,0,0.2)';
   ctx.beginPath();
-  ctx.ellipse(cx, cy + 1, s * 0.38, s * 0.1, 0, 0, Math.PI * 2);
+  ctx.ellipse(cx, cy + 1, s * 0.36, s * 0.1, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = '#5a5a62';
-  ctx.fillRect(cx - s * 0.32, cy - s * 0.3, s * 0.64, s * 0.36);
+  ctx.fillRect(cx - s * 0.3, cy - s * 0.28, s * 0.6, s * 0.34);
   ctx.fillStyle = '#4a4a52';
-  ctx.fillRect(cx + s * 0.12, cy - s * 0.4, s * 0.32, s * 0.28);
+  ctx.fillRect(cx + s * 0.1, cy - s * 0.38, s * 0.3, s * 0.26);
   ctx.fillStyle = '#e04040';
-  ctx.fillRect(cx + s * 0.32, cy - s * 0.32, 2, 2);
+  ctx.fillRect(cx + s * 0.3, cy - s * 0.3, 2, 2);
 }
 
 export function drawMinimap(
