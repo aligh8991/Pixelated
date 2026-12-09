@@ -1,4 +1,4 @@
-/** Pixel art renderer — half-size characters (8px) */
+/** Pixel art renderer — LOD zoom + redesigned buildings */
 
 import {
   MAP_W,
@@ -11,9 +11,8 @@ import {
   type Person,
 } from './types';
 
-const TILE_CACHE_SIZE = 16;
+const TS = 16; // tile cache size
 let tileCanvas: HTMLCanvasElement | null = null;
-let tileCtx: CanvasRenderingContext2D | null = null;
 let tilesReady = false;
 
 function P(ctx: CanvasRenderingContext2D, color: string, x: number, y: number, w = 1, h = 1): void {
@@ -23,139 +22,153 @@ function P(ctx: CanvasRenderingContext2D, color: string, x: number, y: number, w
 
 function buildTileCache(): void {
   tileCanvas = document.createElement('canvas');
-  tileCanvas.width = TILE_CACHE_SIZE * 8;
-  tileCanvas.height = TILE_CACHE_SIZE;
-  tileCtx = tileCanvas.getContext('2d')!;
-  const c = tileCtx;
+  tileCanvas.width = TS * 16;
+  tileCanvas.height = TS;
+  const c = tileCanvas.getContext('2d')!;
+
+  const at = (i: number, fn: () => void) => {
+    c.save();
+    c.translate(i * TS, 0);
+    fn();
+    c.restore();
+  };
 
   // 0 water
-  drawTileAt(c, 0, () => {
-    P(c, '#1a3a5c', 0, 0, 16, 16);
-    P(c, '#2a4a6c', 2, 4, 4, 2);
-    P(c, '#2a4a6c', 9, 10, 5, 2);
-    P(c, '#3a6a8c', 5, 7, 3, 1);
+  at(0, () => {
+    P(c, '#153a5c', 0, 0, 16, 16);
+    P(c, '#1e4a70', 1, 3, 5, 2);
+    P(c, '#1e4a70', 8, 9, 6, 2);
+    P(c, '#2a5a80', 4, 12, 4, 1);
   });
   // 1 sand
-  drawTileAt(c, 1, () => {
-    P(c, '#c2a36b', 0, 0, 16, 16);
-    P(c, '#d4b87a', 3, 5, 2, 2);
-    P(c, '#b09058', 10, 9, 3, 2);
+  at(1, () => {
+    P(c, '#c4a66e', 0, 0, 16, 16);
+    P(c, '#d4b87e', 2, 4, 3, 2);
+    P(c, '#b09058', 9, 10, 4, 2);
   });
   // 2 grass
-  drawTileAt(c, 2, () => {
-    P(c, '#3d6b3a', 0, 0, 16, 16);
-    P(c, '#4a7c45', 1, 2, 2, 2);
-    P(c, '#4a7c45', 8, 6, 2, 2);
+  at(2, () => {
+    P(c, '#3a6b38', 0, 0, 16, 16);
+    P(c, '#4a7c45', 2, 3, 2, 2);
+    P(c, '#4a7c45', 9, 7, 2, 2);
     P(c, '#2f5530', 12, 11, 2, 2);
     P(c, '#5a8c50', 5, 10, 1, 2);
   });
   // 3 forest
-  drawTileAt(c, 3, () => {
-    P(c, '#3d6b3a', 0, 0, 16, 16);
-    P(c, '#2a4a28', 4, 10, 3, 5);
-    P(c, '#1e3a1c', 5, 11, 1, 3);
-    P(c, '#2d5a30', 2, 4, 8, 7);
-    P(c, '#3a6a38', 3, 3, 6, 3);
-    P(c, '#245028', 4, 2, 4, 2);
+  at(3, () => {
+    P(c, '#3a6b38', 0, 0, 16, 16);
+    P(c, '#2a4a28', 5, 10, 3, 5);
+    P(c, '#1e3a1c', 6, 11, 1, 3);
+    P(c, '#2d5a30', 2, 3, 10, 8);
+    P(c, '#3a6a38', 4, 2, 6, 4);
+    P(c, '#245028', 5, 1, 4, 2);
   });
   // 4 rock
-  drawTileAt(c, 4, () => {
-    P(c, '#3d6b3a', 0, 0, 16, 16);
-    P(c, '#6a6a6a', 2, 5, 11, 9);
-    P(c, '#8a8a8a', 3, 4, 9, 4);
-    P(c, '#5a5a5a', 4, 10, 7, 3);
+  at(4, () => {
+    P(c, '#3a6b38', 0, 0, 16, 16);
+    P(c, '#6a6a6a', 2, 5, 12, 9);
+    P(c, '#8a8a8a', 3, 4, 10, 4);
+    P(c, '#5a5a5a', 4, 10, 8, 3);
     P(c, '#9a9a9a', 5, 5, 3, 2);
   });
   // 5 farm
-  drawTileAt(c, 5, () => {
-    P(c, '#5a7a3a', 0, 0, 16, 16);
+  at(5, () => {
+    P(c, '#4a6a30', 0, 0, 16, 16);
     P(c, '#c2a04a', 1, 3, 14, 2);
     P(c, '#c2a04a', 1, 7, 14, 2);
     P(c, '#c2a04a', 1, 11, 14, 2);
-    P(c, '#8a9a4a', 2, 4, 2, 1);
-    P(c, '#8a9a4a', 8, 8, 2, 1);
+    P(c, '#8a9a4a', 3, 4, 2, 1);
+    P(c, '#8a9a4a', 10, 8, 2, 1);
   });
-  // 6 keep
-  drawTileAt(c, 6, () => {
-    P(c, '#5a4a3a', 1, 4, 14, 12);
-    P(c, '#7a6a4a', 1, 2, 14, 4);
-    P(c, '#4a3a2a', 3, 8, 4, 8);
-    P(c, '#3a2a1a', 4, 9, 2, 3);
-    P(c, '#8a7a5a', 10, 6, 3, 3);
+  // 6 keep (chunky Stronghold-ish)
+  at(6, () => {
+    P(c, '#4a3a2a', 0, 6, 16, 10);
+    P(c, '#6a5a3a', 0, 3, 16, 5);
+    P(c, '#3a2a1a', 0, 2, 3, 4);
+    P(c, '#3a2a1a', 13, 2, 3, 4);
+    P(c, '#3a2a1a', 5, 1, 6, 3);
+    P(c, '#2a1a0a', 6, 8, 4, 8);
+    P(c, '#8a7a4a', 11, 6, 3, 3);
+    P(c, '#c2a04a', 12, 7, 1, 1);
   });
   // 7 palisade
-  drawTileAt(c, 7, () => {
-    P(c, '#6a4a28', 2, 2, 12, 12);
-    P(c, '#8a6a38', 3, 1, 2, 14);
-    P(c, '#8a6a38', 7, 1, 2, 14);
-    P(c, '#8a6a38', 11, 1, 2, 14);
+  at(7, () => {
+    P(c, '#5a3a18', 1, 2, 14, 13);
+    P(c, '#7a5a28', 2, 0, 2, 16);
+    P(c, '#7a5a28', 7, 0, 2, 16);
+    P(c, '#7a5a28', 12, 0, 2, 16);
+    P(c, '#8a6a38', 2, 0, 2, 3);
+    P(c, '#8a6a38', 7, 0, 2, 3);
+    P(c, '#8a6a38', 12, 0, 2, 3);
   });
-  // 8 wall
-  drawTileAt(c, 8, () => {
-    P(c, '#6a6a6a', 1, 1, 14, 14);
-    P(c, '#8a8a8a', 2, 2, 12, 5);
-    P(c, '#5a5a5a', 2, 9, 5, 4);
-    P(c, '#5a5a5a', 9, 9, 5, 4);
-    P(c, '#9a9a9a', 3, 3, 3, 2);
+  // 8 stone wall
+  at(8, () => {
+    P(c, '#5a5a5a', 0, 1, 16, 15);
+    P(c, '#7a7a7a', 0, 1, 16, 5);
+    P(c, '#4a4a4a', 1, 8, 6, 5);
+    P(c, '#4a4a4a', 9, 8, 6, 5);
+    P(c, '#8a8a8a', 2, 2, 3, 2);
+    P(c, '#8a8a8a', 10, 3, 3, 2);
+    P(c, '#3a3a3a', 0, 0, 16, 2);
   });
   // 9 gate
-  drawTileAt(c, 9, () => {
+  at(9, () => {
     P(c, '#5a4a2a', 0, 0, 16, 16);
-    P(c, '#3a2a1a', 4, 3, 8, 13);
-    P(c, '#2a1a0a', 6, 5, 4, 8);
-    P(c, '#8a7a4a', 1, 1, 3, 14);
-    P(c, '#8a7a4a', 12, 1, 3, 14);
+    P(c, '#7a6a3a', 0, 0, 3, 16);
+    P(c, '#7a6a3a', 13, 0, 3, 16);
+    P(c, '#3a2a12', 3, 2, 10, 14);
+    P(c, '#2a1a08', 5, 4, 6, 10);
+    P(c, '#c2a04a', 11, 8, 1, 2);
   });
   // 10 tower
-  drawTileAt(c, 10, () => {
-    P(c, '#5a5a5a', 3, 4, 10, 12);
-    P(c, '#7a7a7a', 2, 2, 12, 5);
-    P(c, '#4a4a4a', 5, 8, 6, 4);
-    P(c, '#9a9a9a', 4, 3, 2, 2);
-    P(c, '#9a9a9a', 10, 3, 2, 2);
+  at(10, () => {
+    P(c, '#5a5a5a', 2, 5, 12, 11);
+    P(c, '#7a7a7a', 1, 2, 14, 5);
+    P(c, '#4a4a4a', 4, 8, 8, 5);
+    P(c, '#3a3a3a', 1, 1, 3, 3);
+    P(c, '#3a3a3a', 12, 1, 3, 3);
+    P(c, '#3a3a3a', 6, 0, 4, 3);
+    P(c, '#9a9a9a', 3, 3, 2, 2);
+    P(c, '#9a9a9a', 11, 3, 2, 2);
   });
   // 11 stockpile
-  drawTileAt(c, 11, () => {
-    P(c, '#5a4a2a', 2, 6, 12, 8);
-    P(c, '#c2a04a', 3, 4, 4, 4);
-    P(c, '#8a6a3a', 8, 5, 5, 3);
-    P(c, '#a0a0a0', 4, 8, 3, 3);
+  at(11, () => {
+    P(c, '#5a4a2a', 1, 7, 14, 8);
+    P(c, '#c2a04a', 2, 4, 5, 5);
+    P(c, '#8a6a3a', 8, 5, 6, 4);
+    P(c, '#a0a0a0', 3, 9, 4, 3);
+    P(c, '#6a5a3a', 1, 6, 14, 2);
   });
   // 12 quarry
-  drawTileAt(c, 12, () => {
-    P(c, '#5a5a5a', 1, 4, 14, 11);
-    P(c, '#8a8a8a', 3, 2, 10, 6);
-    P(c, '#4a4a4a', 5, 9, 6, 4);
+  at(12, () => {
+    P(c, '#5a5a5a', 1, 5, 14, 10);
+    P(c, '#8a8a8a', 2, 2, 12, 6);
+    P(c, '#4a4a4a', 4, 9, 8, 4);
+    P(c, '#9a9a9a', 5, 3, 3, 2);
   });
   // 13 ram
-  drawTileAt(c, 13, () => {
-    P(c, '#5a3a1a', 1, 6, 14, 6);
-    P(c, '#3a2a1a', 0, 8, 4, 4);
-    P(c, '#8a6a3a', 12, 5, 4, 4);
-    P(c, '#4a3a2a', 4, 4, 8, 3);
+  at(13, () => {
+    P(c, '#5a3a1a', 1, 7, 14, 6);
+    P(c, '#3a2a1a', 0, 9, 4, 4);
+    P(c, '#8a6a3a', 12, 6, 4, 4);
+    P(c, '#4a3a2a', 4, 5, 8, 3);
+    P(c, '#2a1a0a', 14, 7, 2, 3);
   });
   // 14 catapult
-  drawTileAt(c, 14, () => {
-    P(c, '#5a4a2a', 2, 8, 12, 5);
-    P(c, '#3a2a1a', 6, 3, 3, 8);
-    P(c, '#6a5a3a', 3, 4, 10, 2);
+  at(14, () => {
+    P(c, '#5a4a2a', 2, 9, 12, 5);
+    P(c, '#3a2a1a', 6, 3, 3, 9);
+    P(c, '#6a5a3a', 3, 5, 10, 2);
     P(c, '#8a8a8a', 10, 2, 3, 3);
   });
-  // 15 grave / ruin
-  drawTileAt(c, 15, () => {
-    P(c, '#3d6b3a', 0, 0, 16, 16);
-    P(c, '#7a7a7a', 6, 4, 4, 10);
-    P(c, '#9a9a9a', 4, 4, 8, 3);
+  // 15 grave/ruin
+  at(15, () => {
+    P(c, '#3a6b38', 0, 0, 16, 16);
+    P(c, '#6a6a6a', 5, 5, 6, 10);
+    P(c, '#8a8a8a', 3, 4, 10, 3);
   });
 
   tilesReady = true;
-}
-
-function drawTileAt(c: CanvasRenderingContext2D, index: number, fn: () => void): void {
-  c.save();
-  c.translate(index * TILE_CACHE_SIZE, 0);
-  fn();
-  c.restore();
 }
 
 const BUILD_TILE: Record<string, number> = {
@@ -175,6 +188,13 @@ const BUILD_TILE: Record<string, number> = {
   ruin: 15,
 };
 
+/** LOD: 0 = far, 1 = mid, 2 = near */
+function lodLevel(zoom: number): 0 | 1 | 2 {
+  if (zoom < 0.7) return 0;
+  if (zoom < 1.35) return 1;
+  return 2;
+}
+
 export function drawWorld(
   ctx: CanvasRenderingContext2D,
   w: World,
@@ -185,6 +205,7 @@ export function drawWorld(
 
   const cam = w.camera;
   const zoom = cam.zoom;
+  const lod = lodLevel(zoom);
   const shakeX = w.shake > 0 ? (Math.random() - 0.5) * 8 * w.shake : 0;
   const shakeY = w.shake > 0 ? (Math.random() - 0.5) * 8 * w.shake : 0;
 
@@ -192,7 +213,6 @@ export function drawWorld(
   ctx.fillStyle = '#0a1520';
   ctx.fillRect(0, 0, canvasW, canvasH);
 
-  // flash
   if (w.flash > 0) {
     ctx.fillStyle = `rgba(255,255,240,${w.flash * 0.5})`;
     ctx.fillRect(0, 0, canvasW, canvasH);
@@ -202,82 +222,120 @@ export function drawWorld(
   ctx.scale(zoom, zoom);
   ctx.translate(-cam.x * TILE, -cam.y * TILE);
 
-  // visible tile range
   const margin = 2;
   const x0 = Math.max(0, Math.floor(cam.x - canvasW / (2 * zoom * TILE)) - margin);
   const y0 = Math.max(0, Math.floor(cam.y - canvasH / (2 * zoom * TILE)) - margin);
   const x1 = Math.min(MAP_W, Math.ceil(cam.x + canvasW / (2 * zoom * TILE)) + margin);
   const y1 = Math.min(MAP_H, Math.ceil(cam.y + canvasH / (2 * zoom * TILE)) + margin);
 
-  // terrain
+  // Terrain — always
   for (let y = y0; y < y1; y++) {
     for (let x = x0; x < x1; x++) {
       const t = w.terrain[y * MAP_W + x];
-      const sx = t * TILE_CACHE_SIZE;
+      // Far LOD: simplify forest/rock to grass-tinted blobs via same tiles but skip micro detail is already in tile
       ctx.drawImage(
         tileCanvas!,
-        sx, 0, TILE_CACHE_SIZE, TILE_CACHE_SIZE,
+        t * TS, 0, TS, TS,
         x * TILE, y * TILE, TILE, TILE
       );
     }
   }
 
-  // buildings (y-sort with people later)
   const drawList: { y: number; draw: () => void }[] = [];
 
+  // Buildings
   for (const b of w.buildings) {
     if (b.x + b.w < x0 || b.y + b.h < y0 || b.x > x1 || b.y > y1) continue;
+
+    if (lod === 0) {
+      // Far: solid color blocks only
+      drawList.push({
+        y: b.y + b.h,
+        draw: () => {
+          const k = w.kingdoms.find((kk) => kk.id === b.kid);
+          const col =
+            b.kind === 'keep' ? (k?.color ?? '#888') :
+            b.kind === 'wall' || b.kind === 'palisade' || b.kind === 'gate' || b.kind === 'tower' ? '#666' :
+            b.kind === 'farm' ? '#c2a04a' :
+            '#555';
+          ctx.fillStyle = col;
+          ctx.fillRect(b.x * TILE, b.y * TILE, b.w * TILE, b.h * TILE);
+        },
+      });
+      continue;
+    }
+
     drawList.push({
       y: b.y + b.h,
-      draw: () => drawBuilding(ctx, w, b),
+      draw: () => drawBuilding(ctx, w, b, lod),
     });
   }
 
-  // people — half size
-  for (const p of w.people) {
-    if (p.hp <= 0) continue;
-    if (p.x < x0 - 1 || p.y < y0 - 1 || p.x > x1 + 1 || p.y > y1 + 1) continue;
-    drawList.push({
-      y: p.y,
-      draw: () => drawPerson(ctx, p),
-    });
+  // People — mid+: simple dots; near: sprites
+  if (lod >= 1) {
+    for (const p of w.people) {
+      if (p.hp <= 0) continue;
+      if (p.x < x0 - 1 || p.y < y0 - 1 || p.x > x1 + 1 || p.y > y1 + 1) continue;
+      drawList.push({
+        y: p.y,
+        draw: () => {
+          if (lod === 1) {
+            ctx.fillStyle = p.color;
+            ctx.fillRect(p.x * TILE - 2, p.y * TILE - 2, 4, 4);
+          } else {
+            drawPerson(ctx, p);
+          }
+        },
+      });
+    }
   }
 
-  // wolves — half size
-  for (const wolf of w.wolves) {
-    drawList.push({
-      y: wolf.y,
-      draw: () => drawWolf(ctx, wolf.x, wolf.y),
-    });
+  // Wolves — near only for sprites; mid as dark dots
+  if (lod >= 1) {
+    for (const wolf of w.wolves) {
+      drawList.push({
+        y: wolf.y,
+        draw: () => {
+          if (lod === 1) {
+            ctx.fillStyle = '#444';
+            ctx.fillRect(wolf.x * TILE - 2, wolf.y * TILE - 2, 4, 4);
+          } else {
+            drawWolf(ctx, wolf.x, wolf.y);
+          }
+        },
+      });
+    }
   }
 
-  // projectiles
-  for (const proj of w.projectiles) {
-    drawList.push({
-      y: proj.y,
-      draw: () => {
-        ctx.fillStyle = proj.kind === 'boulder' ? '#888' : '#ddd';
-        const s = proj.kind === 'boulder' ? 4 : 2;
-        ctx.fillRect(proj.x * TILE - s / 2, proj.y * TILE - s / 2, s, s);
-      },
-    });
+  // Projectiles — near only
+  if (lod === 2) {
+    for (const proj of w.projectiles) {
+      drawList.push({
+        y: proj.y,
+        draw: () => {
+          ctx.fillStyle = proj.kind === 'boulder' ? '#888' : '#ddd';
+          const s = proj.kind === 'boulder' ? 4 : 2;
+          ctx.fillRect(proj.x * TILE - s / 2, proj.y * TILE - s / 2, s, s);
+        },
+      });
+    }
   }
 
   drawList.sort((a, b) => a.y - b.y);
   for (const item of drawList) item.draw();
 
-  // kingdom banners
+  // Kingdom markers always visible
   for (const k of w.kingdoms) {
     const bx = (k.keepX + 1) * TILE;
-    const by = k.keepY * TILE - 6;
+    const by = k.keepY * TILE - (lod === 0 ? 2 : 6);
     ctx.fillStyle = k.banner;
-    ctx.fillRect(bx - 2, by, 4, 10);
+    ctx.fillRect(bx - 2, by, 4, lod === 0 ? 6 : 10);
     ctx.fillStyle = k.color;
-    ctx.fillRect(bx - 1, by + 1, 2, 4);
+    ctx.fillRect(bx - 1, by + 1, 2, lod === 0 ? 3 : 4);
   }
 
-  // selection highlight
-  if (w.selected.type === 'person') {
+  // Selection
+  if (lod === 2 && w.selected.type === 'person') {
     const p = w.people.find((pp) => pp.id === w.selected.id);
     if (p) {
       ctx.strokeStyle = '#fff8';
@@ -289,21 +347,22 @@ export function drawWorld(
   ctx.restore();
 }
 
-function drawBuilding(ctx: CanvasRenderingContext2D, w: World, b: Building): void {
+function drawBuilding(ctx: CanvasRenderingContext2D, w: World, b: Building, lod: 1 | 2): void {
   const tileIndex = BUILD_TILE[b.kind] ?? 6;
-  const sx = tileIndex * TILE_CACHE_SIZE;
+  const sx = tileIndex * TS;
 
   for (let dy = 0; dy < b.h; dy++) {
     for (let dx = 0; dx < b.w; dx++) {
       ctx.drawImage(
         tileCanvas!,
-        sx, 0, TILE_CACHE_SIZE, TILE_CACHE_SIZE,
+        sx, 0, TS, TS,
         (b.x + dx) * TILE, (b.y + dy) * TILE, TILE, TILE
       );
     }
   }
 
-  // construction progress bar
+  if (lod < 2) return;
+
   if (!b.done) {
     const px = b.x * TILE;
     const py = b.y * TILE - 3;
@@ -313,7 +372,6 @@ function drawBuilding(ctx: CanvasRenderingContext2D, w: World, b: Building): voi
     ctx.fillRect(px, py, TILE * b.w * b.progress, 2);
   }
 
-  // hp bar if damaged
   if (b.done && b.hp < b.maxHp) {
     const px = b.x * TILE;
     const py = b.y * TILE - 3;
@@ -323,34 +381,28 @@ function drawBuilding(ctx: CanvasRenderingContext2D, w: World, b: Building): voi
     ctx.fillRect(px, py, TILE * b.w * (b.hp / b.maxHp), 2);
   }
 
-  // kingdom tint on keep
   if (b.kind === 'keep') {
     const k = w.kingdoms.find((kk) => kk.id === b.kid);
     if (k) {
-      ctx.fillStyle = k.color + '55';
-      ctx.fillRect(b.x * TILE + 2, b.y * TILE + 2, 6, 4);
+      ctx.fillStyle = k.color + '88';
+      ctx.fillRect(b.x * TILE + 4, b.y * TILE + 4, 8, 5);
     }
   }
 }
 
-/** Half-size person sprite (8×8) */
 function drawPerson(ctx: CanvasRenderingContext2D, p: Person): void {
   const px = p.x * TILE - CHAR_SIZE / 2;
   const py = p.y * TILE - CHAR_SIZE;
 
-  // shadow
   ctx.fillStyle = '#0004';
   ctx.fillRect(px + 1, py + CHAR_SIZE - 1, CHAR_SIZE - 2, 2);
 
-  // body
   ctx.fillStyle = p.color;
   ctx.fillRect(px + 2, py + 3, 4, 4);
 
-  // head
   ctx.fillStyle = '#e0c0a0';
   ctx.fillRect(px + 2, py + 1, 4, 3);
 
-  // role accent
   if (p.role === 'spear') {
     ctx.fillStyle = '#aaa';
     ctx.fillRect(px + 6, py, 1, 7);
@@ -368,7 +420,6 @@ function drawPerson(ctx: CanvasRenderingContext2D, p: Person): void {
     ctx.fillRect(px + 5, py + 2, 2, 4);
   }
 
-  // carrying
   if (p.carrying?.wood) {
     ctx.fillStyle = '#6a4a28';
     ctx.fillRect(px, py + 4, 2, 2);
@@ -385,14 +436,12 @@ function drawWolf(ctx: CanvasRenderingContext2D, x: number, y: number): void {
 
   ctx.fillStyle = '#0004';
   ctx.fillRect(px + 1, py + 6, 6, 2);
-
   ctx.fillStyle = '#5a5a5a';
   ctx.fillRect(px + 1, py + 2, 6, 4);
   ctx.fillStyle = '#4a4a4a';
   ctx.fillRect(px + 5, py + 1, 3, 3);
   ctx.fillStyle = '#3a3a3a';
   ctx.fillRect(px, py + 3, 2, 2);
-  // eye
   ctx.fillStyle = '#c44';
   ctx.fillRect(px + 6, py + 2, 1, 1);
 }
@@ -407,6 +456,8 @@ export function drawMinimap(
   const scale = size / MAP_W;
   ctx.fillStyle = '#0a1520ee';
   ctx.fillRect(x - 2, y - 2, size + 4, size + 4);
+  ctx.strokeStyle = '#2a3d52';
+  ctx.strokeRect(x - 2, y - 2, size + 4, size + 4);
 
   for (let ty = 0; ty < MAP_H; ty++) {
     for (let tx = 0; tx < MAP_W; tx++) {
@@ -427,7 +478,6 @@ export function drawMinimap(
     ctx.fillRect(x + k.keepX * scale - 1, y + k.keepY * scale - 1, 3, 3);
   }
 
-  // camera rect
   const cam = w.camera;
   ctx.strokeStyle = '#fff8';
   ctx.lineWidth = 1;
