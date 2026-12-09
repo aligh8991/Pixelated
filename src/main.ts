@@ -1,3 +1,4 @@
+import { loadSprites } from './game/sprites';
 /**
  * Pixelated — WorldBox-like mobile god sim
  */
@@ -10,7 +11,7 @@ import {
 } from './game/world';
 import { tick } from './game/sim';
 import { sparkWar, forceTruce, inspire, fear } from './game/combat';
-import { drawWorld, drawMinimap } from './game/render';
+import { drawWorld, drawMinimap } from './game/render'
 
 /** Bright filled WorldBox-style icons */
 const ICONS: Record<string, string> = {
@@ -453,3 +454,5 @@ function updateHud(): void {
 }
 
 (window as unknown as { __pixelated: () => World }).__pixelated = () => world;
+
+loadSprites().finally(() => { /* sprites ready or failed — game already running */ });
