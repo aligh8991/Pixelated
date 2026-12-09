@@ -3,7 +3,7 @@
  */
 
 import './style.css';
-import { TICK_DT, T, type Tool, type Terrain, type World } from './game/types';
+import { TICK_DT, T, TILE, type Tool, type Terrain, type World } from './game/types';
 import {
   createWorld, paint, lightning, fertility, blight, quake,
   plantKingdom, pickAt, inspect, saveWorld, loadWorld, log,
@@ -270,8 +270,8 @@ resize();
 function screenToWorld(sx: number, sy: number): { x: number; y: number } {
   const cam = world.camera;
   return {
-    x: cam.x + (sx - window.innerWidth / 2) / (cam.zoom * 16),
-    y: cam.y + (sy - window.innerHeight / 2) / (cam.zoom * 16),
+    x: cam.x + (sx - window.innerWidth / 2) / (cam.zoom * TILE),
+    y: cam.y + (sy - window.innerHeight / 2) / (cam.zoom * TILE),
   };
 }
 
@@ -312,8 +312,8 @@ canvas.addEventListener('touchmove', (e) => {
     world.camera.x = wx - (wx - world.camera.x) * (world.camera.zoom / newZoom);
     world.camera.y = wy - (wy - world.camera.y) * (world.camera.zoom / newZoom);
     world.camera.zoom = newZoom;
-    world.camera.x -= (midX - pinchMidX) / (newZoom * 16);
-    world.camera.y -= (midY - pinchMidY) / (newZoom * 16);
+    world.camera.x -= (midX - pinchMidX) / (newZoom * TILE);
+    world.camera.y -= (midY - pinchMidY) / (newZoom * TILE);
     pinchMidX = midX; pinchMidY = midY;
   }
 }, { passive: false });
@@ -375,8 +375,8 @@ canvas.addEventListener('pointerdown', (e) => {
 canvas.addEventListener('pointermove', (e) => {
   if (pinching) return;
   if (dragging) {
-    world.camera.x -= (e.clientX - lastMx) / (world.camera.zoom * 16);
-    world.camera.y -= (e.clientY - lastMy) / (world.camera.zoom * 16);
+    world.camera.x -= (e.clientX - lastMx) / (world.camera.zoom * TILE);
+    world.camera.y -= (e.clientY - lastMy) / (world.camera.zoom * TILE);
     lastMx = e.clientX; lastMy = e.clientY; return;
   }
   if (painting && world.tool === 'paint') {
