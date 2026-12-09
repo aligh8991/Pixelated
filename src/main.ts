@@ -1,5 +1,5 @@
 /**
- * Pixelated — mobile-first god sim (WorldBox-like tools & icons)
+ * Pixelated — WorldBox-like mobile god sim
  */
 
 import './style.css';
@@ -12,27 +12,27 @@ import { tick } from './game/sim';
 import { sparkWar, forceTruce, inspire, fear } from './game/combat';
 import { drawWorld, drawMinimap } from './game/render';
 
-/** Filled WorldBox-like icons (high contrast pictorial) */
+/** Bright filled WorldBox-style icons */
 const ICONS: Record<string, string> = {
-  pan: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="#4a90d9"/><circle cx="12" cy="12" r="3" fill="#fff"/><path d="M12 5v2M12 17v2M5 12h2M17 12h2" stroke="#fff" stroke-width="2"/></svg>`,
-  inspect: `<svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="6" fill="#e8e0d0" stroke="#5a4a3a" stroke-width="2"/><rect x="15" y="15" width="3" height="7" rx="1.5" transform="rotate(-45 16 16)" fill="#5a4a3a"/></svg>`,
-  paint: `<svg viewBox="0 0 24 24"><path d="M5 18h5l9-9-4-4-10 10v3z" fill="#6bcf6b"/><circle cx="16" cy="8" r="2.5" fill="#ff6b6b"/><path d="M5 18l3-1" stroke="#4a9a4a" stroke-width="2"/></svg>`,
-  sow: `<svg viewBox="0 0 24 24"><ellipse cx="12" cy="16" rx="7" ry="3" fill="#7a5a28"/><path d="M12 4c-1.5 3-5 5-5 9a5 5 0 0010 0c0-4-3.5-6-5-9z" fill="#5dce5a"/><path d="M12 10c0 2-1 3-1 5" stroke="#2a8a2a" stroke-width="1.5" fill="none"/></svg>`,
-  seed: `<svg viewBox="0 0 24 24"><path d="M6 20h12v-1H6z" fill="#6a5a45"/><path d="M7 19V11l5-7 5 7v8" fill="#c4b08a"/><path d="M10 19v-4h4v4" fill="#5a4a35"/><rect x="11" y="8" width="2" height="2" fill="#6bcfff"/></svg>`,
-  lightning: `<svg viewBox="0 0 24 24"><path d="M13 2L6 13h5l-2 9 11-14h-6l-1-6z" fill="#ffe14a"/><path d="M13 2L6 13h5" fill="none" stroke="#e0a020" stroke-width="1"/></svg>`,
-  fertility: `<svg viewBox="0 0 24 24"><path d="M12 21c4-4 7-7 7-12a7 7 0 10-14 0c0 5 3 8 7 12z" fill="#4ecf70"/><circle cx="12" cy="10" r="2.5" fill="#b8f0c0"/></svg>`,
-  blight: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="#6a3a6a"/><path d="M8 8l8 8M16 8l-8 8" stroke="#e060e0" stroke-width="2.5" stroke-linecap="round"/></svg>`,
-  fire: `<svg viewBox="0 0 24 24"><path d="M12 3c0 3-3 5-4 9a5 5 0 109.5-2c0-3-2-4-2-7-1-1.5-2-2-3.5-0z" fill="#ff6a2a"/><path d="M12 11c0 1.5-1 2.5-1 4a2.5 2.5 0 005 0c0-1.5-1-2-1-3.5" fill="#ffd24a"/></svg>`,
-  rain: `<svg viewBox="0 0 24 24"><path d="M6 14a5 5 0 119-3 3.5 3.5 0 11.5 6.5H6z" fill="#d0d8e8"/><path d="M8 18l-1 3M12 18l-1 3M16 18l-1 3" stroke="#4aa0ff" stroke-width="2" stroke-linecap="round"/></svg>`,
-  quake: `<svg viewBox="0 0 24 24"><path d="M3 14h3l2-6 3 12 3-9 2 4h5" fill="none" stroke="#d4923a" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 19h18" stroke="#8a6a3a" stroke-width="2"/></svg>`,
-  inspire: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" fill="#ffe14a"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2" stroke="#ffe14a" stroke-width="2" stroke-linecap="round"/></svg>`,
-  fear: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="#3a3a4a"/><circle cx="9" cy="10" r="1.5" fill="#fff"/><circle cx="15" cy="10" r="1.5" fill="#fff"/><path d="M8 15c1.5 2 6.5 2 8 0" stroke="#c44" stroke-width="2" fill="none"/></svg>`,
-  spark: `<svg viewBox="0 0 24 24"><path d="M7 18L17 5" stroke="#c0c0c8" stroke-width="2.5"/><path d="M8 6h4v4" fill="none" stroke="#e05050" stroke-width="2"/><path d="M16 14h4v4" fill="none" stroke="#5080e0" stroke-width="2"/><circle cx="8" cy="17" r="2" fill="#e05050"/><circle cx="17" cy="6" r="2" fill="#5080e0"/></svg>`,
-  truce: `<svg viewBox="0 0 24 24"><path d="M12 4v16" stroke="#e8e0d0" stroke-width="2"/><path d="M7 9c2 2 2 6 0 8M17 9c-2 2-2 6 0 8" stroke="#6bcf6b" stroke-width="2.5" fill="none"/><circle cx="12" cy="5" r="2" fill="#6bcf6b"/></svg>`,
-  gift: `<svg viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="10" rx="1" fill="#e07050"/><rect x="4" y="10" width="16" height="3" fill="#f09070"/><path d="M12 10v10" stroke="#fff3" stroke-width="2"/><path d="M12 10c-2-3-6-2-6 1h12c0-3-4-4-6-1z" fill="#e8c04a"/></svg>`,
-  laws: `<svg viewBox="0 0 24 24"><path d="M12 4v16" stroke="#d4b08a" stroke-width="2"/><path d="M5 8h14M6 8v9M18 8v9M5 17h14" stroke="#d4b08a" stroke-width="2"/><circle cx="12" cy="5" r="2" fill="#e8c04a"/></svg>`,
-  save: `<svg viewBox="0 0 24 24"><path d="M5 4h12l3 3v13H5V4z" fill="#5a8ac8"/><path d="M8 4v5h8V4" fill="#3a6a9a"/><rect x="8" y="14" width="8" height="5" fill="#c8e0ff"/></svg>`,
-  load: `<svg viewBox="0 0 24 24"><path d="M4 7h11l4 4v9H4V7z" fill="#5a8ac8"/><path d="M12 11v7M9 15l3 3 3-3" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/></svg>`,
+  pan: `<svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="12" fill="#4aa0ff"/><circle cx="16" cy="16" r="4" fill="#fff"/><path d="M16 6v4M16 22v4M6 16h4M22 16h4" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/></svg>`,
+  inspect: `<svg viewBox="0 0 32 32"><circle cx="13" cy="13" r="8" fill="#f0e8d8" stroke="#5a4030" stroke-width="2"/><rect x="19" y="19" width="4" height="10" rx="2" transform="rotate(-40 21 24)" fill="#5a4030"/><circle cx="13" cy="13" r="3" fill="#4aa0ff"/></svg>`,
+  paint: `<svg viewBox="0 0 32 32"><path d="M6 24h8l12-12-6-6L6 18v6z" fill="#6bdf6b"/><circle cx="22" cy="10" r="4" fill="#ff5a5a"/><path d="M8 22h4" stroke="#3a9a3a" stroke-width="2"/></svg>`,
+  sow: `<svg viewBox="0 0 32 32"><ellipse cx="16" cy="24" rx="10" ry="4" fill="#8a6030"/><path d="M16 4c-2 5-8 7-8 14a8 8 0 0016 0c0-7-6-9-8-14z" fill="#4cd964"/><ellipse cx="16" cy="14" rx="3" ry="4" fill="#2a9a40"/></svg>`,
+  seed: `<svg viewBox="0 0 32 32"><path d="M6 28h20v-2H6z" fill="#6a5040"/><path d="M8 26V14l8-10 8 10v12" fill="#e8b878"/><path d="M12 26v-6h8v6" fill="#5a4030"/><rect x="14" y="12" width="4" height="3" fill="#80e0ff"/></svg>`,
+  lightning: `<svg viewBox="0 0 32 32"><path d="M18 2L8 16h7l-3 14 16-18h-8L18 2z" fill="#ffe14a"/><path d="M18 2l-6 10" stroke="#e0a020" stroke-width="1.5" fill="none"/></svg>`,
+  fertility: `<svg viewBox="0 0 32 32"><path d="M16 28c6-6 10-10 10-16a10 10 0 10-20 0c0 6 4 10 10 16z" fill="#4cd964"/><circle cx="16" cy="13" r="4" fill="#b8f8c8"/></svg>`,
+  blight: `<svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="12" fill="#7a3a8a"/><path d="M10 10l12 12M22 10L10 22" stroke="#f080f0" stroke-width="3" stroke-linecap="round"/></svg>`,
+  fire: `<svg viewBox="0 0 32 32"><path d="M16 3c0 5-5 7-6 13a7 7 0 0013.5-3c0-4-3-6-3-10-1.5-2-3-3-4.5 0z" fill="#ff6a2a"/><path d="M16 14c0 2-1.5 4-1.5 6a3.5 3.5 0 007 0c0-2-1.5-3-1.5-5" fill="#ffd24a"/></svg>`,
+  rain: `<svg viewBox="0 0 32 32"><path d="M8 16a7 7 0 1112-5 5 5 0 112 9H8z" fill="#e0e8f4"/><path d="M10 23l-1.5 5M16 23l-1.5 5M22 23l-1.5 5" stroke="#4aa0ff" stroke-width="2.5" stroke-linecap="round"/></svg>`,
+  quake: `<svg viewBox="0 0 32 32"><path d="M3 18h5l3-8 4 16 4-12 3 5h7" fill="none" stroke="#e8a040" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 26h26" stroke="#8a6030" stroke-width="2.5"/></svg>`,
+  inspire: `<svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="6" fill="#ffe14a"/><path d="M16 2v5M16 25v5M2 16h5M25 16h5M6 6l3.5 3.5M22.5 22.5L26 26M6 26l3.5-3.5M22.5 9.5L26 6" stroke="#ffe14a" stroke-width="2.5" stroke-linecap="round"/></svg>`,
+  fear: `<svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="12" fill="#3a3a50"/><circle cx="11" cy="13" r="2.5" fill="#fff"/><circle cx="21" cy="13" r="2.5" fill="#fff"/><path d="M10 20c2 3 10 3 12 0" stroke="#e04040" stroke-width="2.5" fill="none"/></svg>`,
+  spark: `<svg viewBox="0 0 32 32"><path d="M8 24L24 6" stroke="#c8c8d0" stroke-width="2.5"/><path d="M9 7h6v6" fill="none" stroke="#e04040" stroke-width="2.5"/><path d="M21 19h6v6" fill="none" stroke="#4080e0" stroke-width="2.5"/><circle cx="9" cy="23" r="3" fill="#e04040"/><circle cx="23" cy="8" r="3" fill="#4080e0"/></svg>`,
+  truce: `<svg viewBox="0 0 32 32"><path d="M16 4v24" stroke="#e8e0d0" stroke-width="2.5"/><path d="M9 11c3 3 3 9 0 12M23 11c-3 3-3 9 0 12" stroke="#4cd964" stroke-width="3" fill="none"/><circle cx="16" cy="6" r="3" fill="#4cd964"/></svg>`,
+  gift: `<svg viewBox="0 0 32 32"><rect x="5" y="13" width="22" height="14" rx="2" fill="#e86050"/><rect x="5" y="13" width="22" height="4" fill="#f08070"/><path d="M16 13v14" stroke="#fff6" stroke-width="2"/><path d="M16 13c-3-4-9-3-9 2h18c0-5-6-6-9-2z" fill="#f0c84a"/></svg>`,
+  laws: `<svg viewBox="0 0 32 32"><path d="M16 5v22" stroke="#e0c090" stroke-width="2.5"/><path d="M6 10h20M8 10v12M24 10v12M6 22h20" stroke="#e0c090" stroke-width="2.5"/><circle cx="16" cy="6" r="3" fill="#f0c84a"/></svg>`,
+  save: `<svg viewBox="0 0 32 32"><path d="M6 5h16l5 5v17H6V5z" fill="#4a90d9"/><path d="M10 5v7h10V5" fill="#2a6aaa"/><rect x="10" y="18" width="12" height="7" fill="#c8e4ff"/></svg>`,
+  load: `<svg viewBox="0 0 32 32"><path d="M5 9h15l5 5v13H5V9z" fill="#4a90d9"/><path d="M16 14v10M12 20l4 4 4-4" stroke="#fff" stroke-width="2.5" fill="none" stroke-linecap="round"/></svg>`,
 };
 
 type CatId = 'view' | 'land' | 'nature' | 'disaster' | 'kingdom' | 'system';
@@ -41,50 +41,48 @@ interface ToolDef {
   id: Tool | 'laws' | 'save' | 'load';
   tip: string;
   cat: CatId;
-  /** chip background */
-  bg: string;
+  chip: string;
 }
 
 const TOOLS: ToolDef[] = [
-  { id: 'pan', tip: 'Pan', cat: 'view', bg: '#3a6a9a' },
-  { id: 'inspect', tip: 'Inspect', cat: 'view', bg: '#5a5a5a' },
-  { id: 'paint', tip: 'Paint land', cat: 'land', bg: '#3a8a3a' },
-  { id: 'sow', tip: 'Sow farm', cat: 'land', bg: '#3a8a3a' },
-  { id: 'seed', tip: 'Plant kingdom', cat: 'land', bg: '#3a8a3a' },
-  { id: 'fertility', tip: 'Fertility', cat: 'nature', bg: '#2a7a4a' },
-  { id: 'rain', tip: 'Rain', cat: 'nature', bg: '#2a7a4a' },
-  { id: 'fire', tip: 'Fire', cat: 'nature', bg: '#2a7a4a' },
-  { id: 'blight', tip: 'Blight', cat: 'nature', bg: '#2a7a4a' },
-  { id: 'lightning', tip: 'Lightning', cat: 'disaster', bg: '#8a5a20' },
-  { id: 'quake', tip: 'Earthquake', cat: 'disaster', bg: '#8a5a20' },
-  { id: 'inspire', tip: 'Inspire', cat: 'kingdom', bg: '#7a4a8a' },
-  { id: 'fear', tip: 'Fear', cat: 'kingdom', bg: '#7a4a8a' },
-  { id: 'spark', tip: 'Spark war', cat: 'kingdom', bg: '#7a4a8a' },
-  { id: 'truce', tip: 'Truce', cat: 'kingdom', bg: '#7a4a8a' },
-  { id: 'gift', tip: 'Gift', cat: 'kingdom', bg: '#7a4a8a' },
-  { id: 'laws', tip: 'World laws', cat: 'system', bg: '#4a4a5a' },
-  { id: 'save', tip: 'Save', cat: 'system', bg: '#4a4a5a' },
-  { id: 'load', tip: 'Load', cat: 'system', bg: '#4a4a5a' },
+  { id: 'pan', tip: 'Pan', cat: 'view', chip: '#2a6aaa' },
+  { id: 'inspect', tip: 'Inspect', cat: 'view', chip: '#5a5a5a' },
+  { id: 'paint', tip: 'Paint', cat: 'land', chip: '#2a8a3a' },
+  { id: 'sow', tip: 'Sow', cat: 'land', chip: '#2a8a3a' },
+  { id: 'seed', tip: 'Kingdom', cat: 'land', chip: '#2a8a3a' },
+  { id: 'fertility', tip: 'Fertility', cat: 'nature', chip: '#1a7a4a' },
+  { id: 'rain', tip: 'Rain', cat: 'nature', chip: '#1a7a4a' },
+  { id: 'fire', tip: 'Fire', cat: 'nature', chip: '#1a7a4a' },
+  { id: 'blight', tip: 'Blight', cat: 'nature', chip: '#1a7a4a' },
+  { id: 'lightning', tip: 'Lightning', cat: 'disaster', chip: '#8a5a18' },
+  { id: 'quake', tip: 'Quake', cat: 'disaster', chip: '#8a5a18' },
+  { id: 'inspire', tip: 'Inspire', cat: 'kingdom', chip: '#6a3a8a' },
+  { id: 'fear', tip: 'Fear', cat: 'kingdom', chip: '#6a3a8a' },
+  { id: 'spark', tip: 'War', cat: 'kingdom', chip: '#6a3a8a' },
+  { id: 'truce', tip: 'Truce', cat: 'kingdom', chip: '#6a3a8a' },
+  { id: 'gift', tip: 'Gift', cat: 'kingdom', chip: '#6a3a8a' },
+  { id: 'laws', tip: 'Laws', cat: 'system', chip: '#3a3a4a' },
+  { id: 'save', tip: 'Save', cat: 'system', chip: '#3a3a4a' },
+  { id: 'load', tip: 'Load', cat: 'system', chip: '#3a3a4a' },
 ];
 
-const CATS: { id: CatId; label: string; color: string }[] = [
-  { id: 'view', label: 'View', color: '#4a90d9' },
-  { id: 'land', label: 'Land', color: '#5dce5a' },
-  { id: 'nature', label: 'Nature', color: '#4ecf70' },
-  { id: 'disaster', label: 'Disaster', color: '#e0a020' },
-  { id: 'kingdom', label: 'Kingdom', color: '#c070e0' },
-  { id: 'system', label: 'System', color: '#8a8a9a' },
+const CATS: { id: CatId; label: string }[] = [
+  { id: 'view', label: 'View' },
+  { id: 'land', label: 'Land' },
+  { id: 'nature', label: 'Nature' },
+  { id: 'disaster', label: 'Disaster' },
+  { id: 'kingdom', label: 'Kingdom' },
+  { id: 'system', label: 'System' },
 ];
 
 const TERRAINS: { t: Terrain; color: string; tip: string }[] = [
-  { t: T.WATER, color: '#1a4a6e', tip: 'Water' },
-  { t: T.SAND, color: '#e0c080', tip: 'Sand' },
-  { t: T.GRASS, color: '#5a9a48', tip: 'Grass' },
-  { t: T.FOREST, color: '#2d8a3a', tip: 'Forest' },
-  { t: T.ROCK, color: '#8a8a90', tip: 'Rock' },
+  { t: T.WATER, color: '#2a7ab8', tip: 'Water' },
+  { t: T.SAND, color: '#f0d090', tip: 'Sand' },
+  { t: T.GRASS, color: '#5cb84a', tip: 'Grass' },
+  { t: T.FOREST, color: '#2a9a38', tip: 'Forest' },
+  { t: T.ROCK, color: '#9a9aa8', tip: 'Rock' },
 ];
 
-// ── DOM ───────────────────────────────────────────────────────────
 const app = document.querySelector<HTMLDivElement>('#app')!;
 app.innerHTML = `
   <canvas id="game-canvas"></canvas>
@@ -96,7 +94,7 @@ app.innerHTML = `
   </div>
   <div id="hud" style="display:none">
     <div id="kingdoms"></div>
-    <div id="top-bar" class="panel">
+    <div id="top-bar">
       <div class="stat"><span>Year</span><strong id="stat-year">1</strong></div>
       <div class="stat"><span>Season</span><strong id="stat-season">spring</strong></div>
       <div class="stat"><span>Folk</span><strong id="stat-pop">0</strong></div>
@@ -108,15 +106,22 @@ app.innerHTML = `
         <button type="button" data-speed="10">10x</button>
       </div>
     </div>
-    <div id="help" class="panel">
+    <div id="help">
       <button type="button" class="close-btn" id="help-close" aria-label="Close">x</button>
       Pinch to zoom · Drag to pan<br>
-      Pick a category, then a tool
+      Tabs pick a tool group
     </div>
-    <div id="tool-cats" class="panel"></div>
-    <div id="tools" class="panel"></div>
-    <div id="paint-strip" class="panel"></div>
-    <div id="laws-panel" class="panel">
+    <div id="power-bar">
+      <div id="tool-cats"></div>
+      <div id="tools"></div>
+      <div id="paint-strip"></div>
+      <div id="inspector">
+        <button type="button" class="close-btn" id="inspect-close" aria-label="Close">x</button>
+        <div class="label">Inspector</div>
+        <div id="inspect-body">Select something.</div>
+      </div>
+    </div>
+    <div id="laws-panel">
       <strong>World Laws</strong>
       <label><input type="checkbox" data-law="hunger" checked> Hunger</label>
       <label><input type="checkbox" data-law="aging" checked> Aging</label>
@@ -124,12 +129,7 @@ app.innerHTML = `
       <label><input type="checkbox" data-law="sieges" checked> Sieges</label>
       <label><input type="checkbox" data-law="seasons" checked> Seasons</label>
     </div>
-    <div id="chronicle" class="panel"></div>
-    <div id="inspector" class="panel">
-      <button type="button" class="close-btn" id="inspect-close" aria-label="Close">x</button>
-      <div class="label">Inspector</div>
-      <div id="inspect-body">Select something.</div>
-    </div>
+    <div id="chronicle"></div>
   </div>
 `;
 
@@ -140,7 +140,6 @@ const hud = document.querySelector<HTMLDivElement>('#hud')!;
 const toolsEl = document.querySelector<HTMLDivElement>('#tools')!;
 const catsEl = document.querySelector<HTMLDivElement>('#tool-cats')!;
 const kingdomsEl = document.querySelector<HTMLDivElement>('#kingdoms')!;
-const chronicleEl = document.querySelector<HTMLDivElement>('#chronicle')!;
 const inspectEl = document.querySelector<HTMLDivElement>('#inspector')!;
 const inspectBody = document.querySelector<HTMLDivElement>('#inspect-body')!;
 const paintStrip = document.querySelector<HTMLDivElement>('#paint-strip')!;
@@ -154,6 +153,7 @@ document.getElementById('inspect-close')!.addEventListener('click', () => {
 });
 
 let activeCat: CatId = 'view';
+let world: World = createWorld();
 
 function renderCats(): void {
   catsEl.innerHTML = '';
@@ -162,10 +162,6 @@ function renderCats(): void {
     btn.type = 'button';
     btn.className = 'cat-btn' + (cat.id === activeCat ? ' active' : '');
     btn.textContent = cat.label;
-    if (cat.id === activeCat) {
-      btn.style.background = cat.color;
-      btn.style.color = '#1a1208';
-    }
     btn.addEventListener('click', () => {
       activeCat = cat.id;
       renderCats();
@@ -178,14 +174,13 @@ function renderCats(): void {
 
 function renderTools(): void {
   toolsEl.innerHTML = '';
-  const list = TOOLS.filter((t) => t.cat === activeCat);
-  for (const tool of list) {
+  for (const tool of TOOLS.filter((t) => t.cat === activeCat)) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'tool-btn' + (world.tool === tool.id ? ' active' : '');
     btn.title = tool.tip;
     btn.dataset.tool = tool.id;
-    btn.style.background = tool.bg;
+    btn.style.setProperty('--chip', tool.chip);
     btn.innerHTML = ICONS[tool.id] ?? '';
     btn.addEventListener('click', () => onTool(tool.id));
     toolsEl.appendChild(btn);
@@ -213,14 +208,10 @@ function setTool(tool: Tool): void {
 }
 
 function onTool(id: string): void {
-  if (id === 'laws') {
-    lawsPanel.classList.toggle('open');
-    return;
-  }
+  if (id === 'laws') { lawsPanel.classList.toggle('open'); return; }
   if (id === 'save') {
     localStorage.setItem('pixelated-save', saveWorld(world));
-    log(world, 'World saved.');
-    return;
+    log(world, 'World saved.'); return;
   }
   if (id === 'load') {
     const data = localStorage.getItem('pixelated-save');
@@ -233,7 +224,6 @@ function onTool(id: string): void {
   setTool(id as Tool);
 }
 
-let world: World = createWorld();
 let running = false;
 let acc = 0;
 let last = 0;
@@ -359,8 +349,7 @@ canvas.addEventListener('pointerdown', (e) => {
     for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
       const nx = tx + dx, ny = ty + dy;
       if (nx < 0 || ny < 0 || nx >= 96 || ny >= 96) continue;
-      const i = ny * 96 + nx;
-      if (world.terrain[i] === T.SAND) world.terrain[i] = T.GRASS;
+      if (world.terrain[ny * 96 + nx] === T.SAND) world.terrain[ny * 96 + nx] = T.GRASS;
     }
     log(world, 'Rain softens the earth.'); return;
   }
@@ -374,7 +363,7 @@ canvas.addEventListener('pointerdown', (e) => {
     if (!best) return;
     if (world.tool === 'inspire') inspire(world, best.id);
     else if (world.tool === 'fear') fear(world, best.id);
-    else { best.wood += 20; best.stone += 12; best.food += 25; log(world, `The gods gift supplies to ${best.name}.`, best.id); }
+    else { best.wood += 20; best.stone += 12; best.food += 25; log(world, `Gifts for ${best.name}.`, best.id); }
     return;
   }
   if (world.tool === 'spark' && world.kingdoms.length >= 2) {
@@ -420,7 +409,8 @@ function frame(now: number): void {
   if (world.shake > 0) world.shake = Math.max(0, world.shake - realDt);
   if (world.flash > 0) world.flash = Math.max(0, world.flash - realDt);
   drawWorld(ctx, world, window.innerWidth, window.innerHeight);
-  drawMinimap(ctx, world, window.innerWidth - 118, window.innerHeight - 220, 100);
+  // minimap above power bar
+  drawMinimap(ctx, world, window.innerWidth - 118, window.innerHeight - 200, 100);
   updateHud();
   requestAnimationFrame(frame);
 }
@@ -452,10 +442,6 @@ function updateHud(): void {
       if (k) { world.camera.x = k.keepX + 1; world.camera.y = k.keepY + 1; }
     });
   });
-
-  chronicleEl.innerHTML = world.chronicle.slice(0, 8).map((e) =>
-    `<div class="entry"><strong>Y${e.year}</strong> ${e.text}</div>`
-  ).join('');
 
   const text = inspect(world);
   if (text && world.selected.type) {
