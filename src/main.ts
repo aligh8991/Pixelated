@@ -430,8 +430,8 @@ function updateHud(): void {
     <div class="kingdom-chip ${world.selected.type === 'kingdom' && world.selected.id === k.id ? 'selected' : ''}" data-kid="${k.id}">
       <div class="swatch" style="background:${k.color}"></div>
       <div class="meta">
-        <div class="name">${k.name}</div>
-        <div class="sub">pop ${k.pop} · ${k.intent}${k.warTarget ? ' war' : ''}</div>
+        <div class="name">${k.name} <span style="opacity:.7;font-weight:500">${k.race ?? ''}</span></div>
+        <div class="sub">pop ${k.pop} · P${(k.popularity|0)} · ${k.intent}${k.warTarget ? ' war' : ''}</div>
       </div>
     </div>
   `).join('');
