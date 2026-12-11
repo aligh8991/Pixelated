@@ -123,6 +123,16 @@ export interface Building {
 
 export type Personality = 'turtle' | 'raider' | 'farmer' | 'proud';
 
+export type Relation = 'ally' | 'peace' | 'rival' | 'war';
+
+export function relationOf(hostility: number, atWar: boolean): Relation {
+  if (atWar) return 'war';
+  if (hostility < 20) return 'ally';
+  if (hostility < 45) return 'peace';
+  if (hostility < 70) return 'rival';
+  return 'war';
+}
+
 export interface Kingdom {
   id: number;
   name: string;
@@ -148,6 +158,8 @@ export interface Kingdom {
   personality: Personality;
   hostility: Record<number, number>; // otherKid -> hostility 0..100
   warTarget?: number;
+  /** 'raid' steals resources; 'conquer' takes the keep */
+  warGoal?: 'raid' | 'conquer';
   intent: string;
   pop: number;
   deaths: number;

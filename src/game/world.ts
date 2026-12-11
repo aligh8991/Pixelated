@@ -507,7 +507,23 @@ export function inspect(w: World): string {
     const race = RACE_INFO[k.race ?? 'human']?.label ?? 'Human';
     const tax = ['none', 'low', 'normal', 'high'][k.tax ?? 1] ?? 'low';
     const ration = ['half', 'normal', 'extra'][k.rations ?? 1] ?? 'normal';
-    return `${k.name} (${race}) · ${k.personality} · stage ${k.castleStage ?? 1} · pop ${k.pop} · pop. ${k.popularity | 0} · food ${k.food | 0} · wood ${k.wood | 0} · stone ${k.stone | 0} · gold ${k.gold | 0} · tax ${tax} · rations ${ration} · ${k.intent}`;
+    let war = '';
+    if (k.warTarget) {
+      const foe = w.kingdoms.find((kk) => kk.id === k.warTarget);
+      war = foe ? ` · WAR(${k.warGoal ?? 'raid'}) vs ${foe.name}` : ' · at war';
+    } else {
+      // top rival
+      let topH = 0;
+      let topName = '';
+      for (const o of w.kingdoms) {
+        if (o.id === k.id) continue;
+        const h = k.hostility[o.id] ?? 0;
+        if (h > topH) { topH = h; topName = o.name; }
+      }
+      if (topH >= 55) war = ` · rival ${topName} (${topH | 0})`;
+      else if (topH >= 20 && topName) war = ` · vs ${topName} (${topH | 0})`;
+    }
+    return `${k.name} (${race}) · ${k.personality} · stage ${k.castleStage ?? 1} · pop ${k.pop} · P${(k.popularity|0)} · food ${k.food|0} · gold ${(k.gold|0)} · tax ${tax} · rations ${ration} · ${k.intent}${war}`;
   }
   return '';
 }
