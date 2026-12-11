@@ -35,6 +35,7 @@ export type TaskKind =
 export type BKind =
   | 'keep'
   | 'stockpile'
+  | 'granary'
   | 'farm'
   | 'palisade'
   | 'wall'
@@ -47,6 +48,19 @@ export type BKind =
   | 'banner'
   | 'grave'
   | 'ruin';
+
+/** Four playable races with Stronghold-style trait hooks */
+export type Race = 'human' | 'elf' | 'orc' | 'dwarf';
+
+export const RACE_INFO: Record<
+  Race,
+  { label: string; farm: number; wood: number; mine: number; wall: number; archer: number; melee: number; popNeed: number }
+> = {
+  human: { label: 'Human', farm: 1, wood: 1, mine: 1, wall: 1, archer: 1, melee: 1, popNeed: 1 },
+  elf: { label: 'Elf', farm: 0.9, wood: 1.25, mine: 0.85, wall: 0.9, archer: 1.35, melee: 0.9, popNeed: 1.05 },
+  orc: { label: 'Orc', farm: 0.95, wood: 1, mine: 1, wall: 0.95, archer: 0.85, melee: 1.3, popNeed: 0.75 },
+  dwarf: { label: 'Dwarf', farm: 0.9, wood: 0.95, mine: 1.35, wall: 1.3, archer: 0.9, melee: 1.1, popNeed: 1 },
+};
 
 export interface Task {
   kind: TaskKind;
@@ -114,12 +128,23 @@ export interface Kingdom {
   name: string;
   color: string;
   banner: string;
+  race: Race;
   keepX: number;
   keepY: number;
   wood: number;
   stone: number;
   food: number;
+  /** Soft currency from taxes */
+  gold: number;
+  /** 0..100 Stronghold-style popularity */
+  popularity: number;
+  /** Tax level 0..3 (none / low / normal / high) */
+  tax: number;
+  /** Ration level 0..2 (half / normal / extra) */
+  rations: number;
   morale: number;
+  /** Castle stage 1 village, 2 stone, 3 towers */
+  castleStage: number;
   personality: Personality;
   hostility: Record<number, number>; // otherKid -> hostility 0..100
   warTarget?: number;

@@ -13,16 +13,20 @@ import {
   type Person,
   type Personality,
   type ChronicleEntry,
+  type Race,
+  RACE_INFO,
 } from './types';
 
 const FOLK = [
-  { name: 'Amber', color: '#c47a3a', banner: '#e8a04a' },
-  { name: 'Holt', color: '#3a6b4a', banner: '#5a9b6a' },
-  { name: 'Riven', color: '#4a5a8a', banner: '#6a7aba' },
-  { name: 'Cinder', color: '#8a3a3a', banner: '#ba5a5a' },
-  { name: 'Moss', color: '#2a6a5a', banner: '#4a9a7a' },
-  { name: 'Thorn', color: '#6a4a2a', banner: '#9a7a4a' },
+  { name: 'Amber', color: '#c47a3a', banner: '#e8a04a', race: 'human' as Race },
+  { name: 'Holt', color: '#3a6b4a', banner: '#5a9b6a', race: 'elf' as Race },
+  { name: 'Riven', color: '#4a5a8a', banner: '#6a7aba', race: 'human' as Race },
+  { name: 'Cinder', color: '#8a3a3a', banner: '#ba5a5a', race: 'orc' as Race },
+  { name: 'Moss', color: '#2a6a5a', banner: '#4a9a7a', race: 'elf' as Race },
+  { name: 'Thorn', color: '#6a4a2a', banner: '#9a7a4a', race: 'dwarf' as Race },
 ];
+
+const RACES: Race[] = ['human', 'elf', 'orc', 'dwarf'];
 
 const NAMES = [
   'Ash', 'Bram', 'Cora', 'Dunn', 'Eira', 'Finn', 'Gwen', 'Hale',
@@ -149,18 +153,26 @@ export function plantKingdom(w: World, folkIndex?: number): Kingdom | null {
   const folk = FOLK[fi % FOLK.length];
   const kid = w.nextId++;
   const personality = PERSONALITIES[roll(w, PERSONALITIES.length)];
+  // Cycle races; folk table suggests defaults but every kingdom gets a race
+  const race: Race = folk.race ?? RACES[w.kingdoms.length % RACES.length];
 
   const k: Kingdom = {
     id: kid,
     name: folk.name,
     color: folk.color,
     banner: folk.banner,
+    race,
     keepX: site.x,
     keepY: site.y,
-    wood: 24,
-    stone: 8,
+    wood: race === 'elf' ? 28 : 24,
+    stone: race === 'dwarf' ? 14 : 8,
     food: 40,
+    gold: 10,
+    popularity: 65,
+    tax: 1,
+    rations: 1,
     morale: 70,
+    castleStage: 1,
     personality,
     hostility: {},
     intent: 'settling',
@@ -177,8 +189,9 @@ export function plantKingdom(w: World, folkIndex?: number): Kingdom | null {
 
   // Keep 2x2
   addBuilding(w, kid, 'keep', site.x, site.y, 2, 2, true);
-  // Stockpile
+  // Stockpile + granary
   addBuilding(w, kid, 'stockpile', site.x + 3, site.y, 1, 1, true);
+  addBuilding(w, kid, 'granary', site.x + 3, site.y + 1, 1, 1, true);
   // Initial farms
   for (let i = 0; i < 2; i++) {
     const fx = site.x - 2 + roll(w, 6);
@@ -258,7 +271,9 @@ export function addBuilding(
     kind === 'tower' ? 60 :
     kind === 'gate' ? 70 :
     kind === 'ram' ? 50 :
-    kind === 'catapult' ? 40 : 30;
+    kind === 'catapult' ? 40 :
+    kind === 'granary' ? 45 :
+    kind === 'stockpile' ? 40 : 30;
 
   const b: Building = {
     id: w.nextId++,
@@ -489,7 +504,10 @@ export function inspect(w: World): string {
   if (s.type === 'kingdom') {
     const k = w.kingdoms.find((kk) => kk.id === s.id);
     if (!k) return '';
-    return `${k.name} · ${k.personality} · pop ${k.pop} · food ${k.food | 0} · wood ${k.wood | 0} · stone ${k.stone | 0} · morale ${k.morale | 0} · ${k.intent}`;
+    const race = RACE_INFO[k.race ?? 'human']?.label ?? 'Human';
+    const tax = ['none', 'low', 'normal', 'high'][k.tax ?? 1] ?? 'low';
+    const ration = ['half', 'normal', 'extra'][k.rations ?? 1] ?? 'normal';
+    return `${k.name} (${race}) · ${k.personality} · stage ${k.castleStage ?? 1} · pop ${k.pop} · pop. ${k.popularity | 0} · food ${k.food | 0} · wood ${k.wood | 0} · stone ${k.stone | 0} · gold ${k.gold | 0} · tax ${tax} · rations ${ration} · ${k.intent}`;
   }
   return '';
 }
@@ -526,6 +544,15 @@ export function loadWorld(data: string): World | null {
     w.people = d.people;
     w.wolves = d.wolves;
     w.kingdoms = d.kingdoms;
+    // Migrate older saves missing economy / race fields
+    for (const k of w.kingdoms) {
+      if (!k.race) k.race = RACES[k.id % RACES.length];
+      if (k.popularity == null) k.popularity = k.morale ?? 60;
+      if (k.tax == null) k.tax = 1;
+      if (k.rations == null) k.rations = 1;
+      if (k.gold == null) k.gold = 10;
+      if (k.castleStage == null) k.castleStage = k.secure ? 2 : 1;
+    }
     w.nextId = d.nextId;
     w.tick = d.tick;
     w.year = d.year;

@@ -6,6 +6,7 @@ import {
   T,
   inMap,
   idx,
+  RACE_INFO,
   type World,
   type Person,
   type Kingdom,
@@ -100,31 +101,88 @@ function advanceSeason(w: World): void {
 }
 
 function thinkKingdom(w: World, k: Kingdom, dt: number): void {
-  // food from farms
-  const farms = w.buildings.filter((b) => b.kid === k.id && b.kind === 'farm' && b.done);
-  k.food += farms.length * 0.15 * dt * (w.season === 'winter' ? 0.3 : 1);
+  const race = RACE_INFO[k.race ?? 'human'];
+  // Ensure economy fields exist (old saves)
+  if (k.popularity == null) k.popularity = 60;
+  if (k.tax == null) k.tax = 1;
+  if (k.rations == null) k.rations = 1;
+  if (k.gold == null) k.gold = 10;
+  if (k.castleStage == null) k.castleStage = 1;
 
-  // consume food
+  const farms = w.buildings.filter((b) => b.kid === k.id && b.kind === 'farm' && b.done);
+  const hasGranary = w.buildings.some((b) => b.kid === k.id && b.kind === 'granary' && b.done);
+  const seasonMul = w.season === 'winter' ? 0.3 : w.season === 'autumn' ? 1.15 : 1;
+
+  // Food from farms (race farm trait)
+  k.food += farms.length * 0.16 * dt * seasonMul * race.farm;
+
+  // Ration consumption: half / normal / extra
+  const rationMul = k.rations === 0 ? 0.55 : k.rations === 2 ? 1.35 : 1;
   if (w.laws.hunger) {
-    k.food -= k.pop * 0.04 * dt;
+    k.food -= k.pop * 0.045 * dt * rationMul;
     if (k.food < 0) k.food = 0;
   }
 
-  // births
-  const farmReady = farms.length >= 1 && k.food > 12;
-  if (farmReady && k.pop < 28 && k.food > 18 && rng(w) < 0.012 * dt * 10) {
+  // Tax → gold (higher tax hurts popularity later)
+  const taxRate = [0, 0.02, 0.05, 0.09][k.tax] ?? 0.05;
+  k.gold += k.pop * taxRate * dt;
+
+  // AI governor: adjust tax & rations from food / popularity
+  if (rng(w) < 0.015 * dt * 10) {
+    if (k.food < k.pop * 1.5 && k.rations > 0) k.rations--;
+    else if (k.food > k.pop * 4 && k.rations < 2) k.rations++;
+    if (k.popularity < 35 && k.tax > 0) k.tax--;
+    else if (k.popularity > 75 && k.gold < 30 && k.tax < 3) k.tax++;
+    else if (k.food < 8 && k.tax > 0) k.tax = Math.max(0, k.tax - 1);
+  }
+
+  // Popularity 0..100 (Stronghold-style drivers)
+  let popDelta = 0;
+  // Food security
+  if (k.food > k.pop * 3) popDelta += 1.2;
+  else if (k.food > k.pop) popDelta += 0.4;
+  else if (k.food < 5) popDelta -= 2.5;
+  else popDelta -= 1.0;
+  // Rations
+  if (k.rations === 2) popDelta += 0.8;
+  if (k.rations === 0) popDelta -= 1.2;
+  // Tax
+  popDelta -= k.tax * 0.55;
+  // Race: orcs need less popularity pressure
+  popDelta *= 1 / Math.max(0.5, race.popNeed);
+  // Safety
+  if (k.secure) popDelta += 0.35;
+  if (k.warTarget) popDelta -= 0.4;
+  if (hasGranary) popDelta += 0.15;
+  k.popularity = Math.max(0, Math.min(100, k.popularity + popDelta * dt * 0.8));
+  k.morale = Math.max(10, Math.min(100, k.morale * 0.98 + k.popularity * 0.02));
+
+  // Births / immigration from high popularity; emigration when low
+  const popCap = 12 + (k.castleStage | 0) * 8 + (hasGranary ? 4 : 0);
+  const birthChance = 0.01 * (k.popularity / 50) * dt * 10;
+  if (k.popularity > 45 && k.pop < popCap && k.food > 14 && rng(w) < birthChance) {
     const keep = w.buildings.find((b) => b.kid === k.id && b.kind === 'keep');
     if (keep) {
       spawnPerson(w, k.id, keep.x + 1 + rng(w), keep.y + 2 + rng(w));
-      k.food -= 6;
+      k.food -= 5;
       k.births++;
-      if (rng(w) < 0.3) log(w, `A child is born in ${k.name}.`, k.id);
+      if (rng(w) < 0.35) log(w, `New folk join ${k.name}.`, k.id);
+    }
+  }
+  // Low popularity: peasants leave
+  if (k.popularity < 25 && k.pop > 4 && rng(w) < 0.02 * dt * 10) {
+    const leave = w.people.find((p) => p.kid === k.id && p.role !== 'spear' && p.role !== 'archer');
+    if (leave) {
+      leave.hp = 0;
+      k.deaths++;
+      log(w, `Peasants abandon ${k.name}.`, k.id);
     }
   }
 
   // enqueue walls / upgrades
   enqueueWalls(w, k);
   enqueueUpgrades(w, k);
+  updateCastleStage(w, k);
 
   // build farms if food low
   if (farms.length < 4 && k.wood >= 4 && rng(w) < 0.02 * dt * 10) {
@@ -145,7 +203,16 @@ function thinkKingdom(w: World, k: Kingdom, dt: number): void {
     }
   }
 
-  // quarry
+  // granary
+  if (!w.buildings.some((b) => b.kid === k.id && b.kind === 'granary') && k.wood >= 5) {
+    const site = findBuildSite(w, k, 6);
+    if (site) {
+      addBuilding(w, k.id, 'granary', site.x, site.y, 1, 1, false);
+      k.wood -= 5;
+    }
+  }
+
+  // quarry (dwarves prefer)
   if (k.stone < 20 && !w.buildings.some((b) => b.kid === k.id && b.kind === 'quarry')) {
     const rock = nearestTerrain(w, k.keepX, k.keepY, T.ROCK, 18);
     if (rock && k.wood >= 6) {
@@ -154,18 +221,34 @@ function thinkKingdom(w: World, k: Kingdom, dt: number): void {
     }
   }
 
-  // morale
-  k.morale = Math.max(10, Math.min(100, k.morale + (k.food > 20 ? 0.5 : -1) * dt));
-  if (k.secure) k.morale = Math.min(100, k.morale + 0.3 * dt);
-
   // secure check
   k.secure = ringReady(w, k);
 
   // intent text
   if (k.warTarget) k.intent = 'at war';
+  else if (k.popularity < 30) k.intent = 'unrest';
   else if (!k.secure) k.intent = 'fortifying';
   else if (k.food < 15) k.intent = 'hungry';
+  else if (k.castleStage < 3) k.intent = 'expanding';
   else k.intent = k.personality === 'raider' ? 'restless' : 'prospering';
+}
+
+function updateCastleStage(w: World, k: Kingdom): void {
+  const walls = w.buildings.filter(
+    (b) =>
+      b.kid === k.id &&
+      b.done &&
+      (b.kind === 'palisade' || b.kind === 'wall' || b.kind === 'gate' || b.kind === 'tower')
+  ).length;
+  const stoneWalls = w.buildings.filter((b) => b.kid === k.id && b.done && b.kind === 'wall').length;
+  const towers = w.buildings.filter((b) => b.kid === k.id && b.done && b.kind === 'tower').length;
+  let stage = 1;
+  if (walls >= 8) stage = 2;
+  if (stoneWalls >= 6 && towers >= 2) stage = 3;
+  if (stage > k.castleStage) {
+    k.castleStage = stage;
+    log(w, `${k.name} reaches castle stage ${stage}.`, k.id);
+  }
 }
 
 function findBuildSite(w: World, k: Kingdom, radius: number): { x: number; y: number } | null {
@@ -202,17 +285,19 @@ function enqueueWalls(w: World, k: Kingdom): void {
 }
 
 function enqueueUpgrades(w: World, k: Kingdom): void {
-  if (k.stone < 8) return;
+  const race = RACE_INFO[k.race ?? 'human'];
+  const stoneCost = Math.max(5, Math.round(8 / race.wall));
+  if (k.stone < stoneCost) return;
   const palisades = w.buildings.filter((b) => b.kid === k.id && b.kind === 'palisade' && b.done && !b.upgrading);
   if (!palisades.length || !k.secure) return;
-  if (rng(w) > 0.02) return;
+  if (rng(w) > 0.025 * race.wall) return;
   const b = palisades[roll(w, palisades.length)];
   b.upgrading = true;
   b.progress = 0;
   b.done = false;
   b.kind = 'wall';
-  b.maxHp = 80;
-  k.stone -= 8;
+  b.maxHp = Math.round(80 * race.wall);
+  k.stone -= stoneCost;
 }
 
 function ringReady(w: World, k: Kingdom): boolean {
@@ -239,10 +324,15 @@ function assignRoles(w: World): void {
     need.push('woodcutter', 'woodcutter');
     if (builders > 0 || k.wallPlan.length > 0) need.push('mason', 'mason');
     if (w.buildings.some((b) => b.kid === k.id && b.kind === 'quarry')) need.push('mason');
-    // military
-    const spears = Math.min(3, Math.max(1, (people.length / 5) | 0));
+    // military — race biases (elves more archers, orcs more spears)
+    const race = RACE_INFO[k.race ?? 'human'];
+    const spears = Math.min(4, Math.max(1, ((people.length / 5) * race.melee) | 0));
+    const archerNeed = Math.min(
+      4,
+      Math.max(towers.length, ((people.length / 7) * race.archer) | 0)
+    );
     for (let i = 0; i < spears; i++) need.push('spear');
-    for (let i = 0; i < Math.min(towers.length, 2); i++) need.push('archer');
+    for (let i = 0; i < archerNeed; i++) need.push('archer');
 
     // assign stable roles
     const used = new Set<number>();

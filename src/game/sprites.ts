@@ -213,7 +213,7 @@ export function drawBuildingSprite(
   } else if (kind === 'tower') {
     key = getSheet(`tower_${color}`) ? `tower_${color}` : 'tower_wood';
     cell = 16;
-  } else if (kind === 'stockpile' || kind === 'quarry') {
+  } else if (kind === 'stockpile' || kind === 'quarry' || kind === 'granary') {
     key = getSheet(`resources_${color}`) ? `resources_${color}` : 'resources_wood';
     cell = 16;
   } else if (kind === 'farm') {

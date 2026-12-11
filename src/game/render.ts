@@ -65,7 +65,14 @@ function buildTileCache(): void {
 }
 
 function isInteriorBuilding(kind: string): boolean {
-  return kind === 'keep' || kind === 'stockpile' || kind === 'tower' || kind === 'quarry' || kind === 'farm';
+  return (
+    kind === 'keep' ||
+    kind === 'stockpile' ||
+    kind === 'granary' ||
+    kind === 'tower' ||
+    kind === 'quarry' ||
+    kind === 'farm'
+  );
 }
 
 export function personInsideBuilding(w: World, p: Person): Building | null {
