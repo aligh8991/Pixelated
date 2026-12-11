@@ -431,7 +431,7 @@ function updateHud(): void {
       <div class="swatch" style="background:${k.color}"></div>
       <div class="meta">
         <div class="name">${k.name} <span style="opacity:.7;font-weight:500">${k.race ?? ''}</span></div>
-        <div class="sub">pop ${k.pop} · P${(k.popularity|0)} · ${k.intent}${k.warTarget ? ' war' : ''}</div>
+        <div class="sub">pop ${k.pop} · P${(k.popularity|0)} · ${k.intent}${k.warTarget ? ' · ' + (k.warGoal || 'war') : ''}</div>
       </div>
     </div>
   `).join('');
