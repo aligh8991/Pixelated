@@ -1,4 +1,3 @@
-import { loadSprites } from './game/sprites';
 /**
  * Pixelated — WorldBox-like mobile god sim
  */
@@ -392,7 +391,7 @@ canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
   const { x, y } = screenToWorld(e.clientX, e.clientY);
   const factor = e.deltaY > 0 ? 0.9 : 1.1;
-  const newZoom = Math.max(0.35, Math.min(3.5, world.camera.zoom * factor));
+  const newZoom = Math.max(0.25, Math.min(4, world.camera.zoom * factor));
   world.camera.x = x - (x - world.camera.x) * (world.camera.zoom / newZoom);
   world.camera.y = y - (y - world.camera.y) * (world.camera.zoom / newZoom);
   world.camera.zoom = newZoom;
@@ -455,4 +454,3 @@ function updateHud(): void {
 
 (window as unknown as { __pixelated: () => World }).__pixelated = () => world;
 
-loadSprites().finally(() => { /* sprites ready or failed — game already running */ });
