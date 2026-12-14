@@ -1,13 +1,15 @@
-/** Pixelated — core types */
+/** Pixelated — core types (micro/free-pixel overhaul) */
 
-export const MAP_W = 96;
-export const MAP_H = 96;
-export const TILE = 32; // finer pixels for WorldBox-like detail
-export const CHAR_SIZE = 8; // half-size characters (was 16)
-export const YEAR = 48; // ticks per year
+export const MAP_W = 192;
+export const MAP_H = 192;
+/** Logical cell size in screen pixels at zoom 1 */
+export const TILE = 16;
+/** Character draw height in pixels */
+export const CHAR_H = 14;
+export const YEAR = 48;
 export const TICK_DT = 0.1;
 
-export type Terrain = 0 | 1 | 2 | 3 | 4 | 5; // water, sand, grass, forest, rock, farm
+export type Terrain = 0 | 1 | 2 | 3 | 4 | 5;
 export const T = {
   WATER: 0 as Terrain,
   SAND: 1 as Terrain,
@@ -19,37 +21,34 @@ export const T = {
 
 export type Role = 'villager' | 'farmer' | 'woodcutter' | 'mason' | 'spear' | 'archer' | 'rammer';
 export type TaskKind =
-  | 'idle'
-  | 'chop'
-  | 'haul'
-  | 'farm'
-  | 'build'
-  | 'quarry'
-  | 'guard'
-  | 'hunt'
-  | 'march'
-  | 'attack'
-  | 'repair'
-  | 'sally';
+  | 'idle' | 'chop' | 'haul' | 'farm' | 'build' | 'quarry'
+  | 'guard' | 'hunt' | 'march' | 'attack' | 'repair' | 'sally';
 
 export type BKind =
-  | 'keep'
-  | 'stockpile'
-  | 'granary'
-  | 'farm'
-  | 'palisade'
-  | 'wall'
-  | 'gate'
-  | 'tower'
-  | 'quarry'
-  | 'ram'
-  | 'ladder'
-  | 'catapult'
-  | 'banner'
-  | 'grave'
-  | 'ruin';
+  | 'keep' | 'house' | 'stockpile' | 'granary' | 'farm'
+  | 'palisade' | 'wall' | 'gate' | 'tower' | 'quarry'
+  | 'ram' | 'ladder' | 'catapult' | 'banner' | 'grave' | 'ruin';
 
-/** Four playable races with Stronghold-style trait hooks */
+/** Footprint in cells [w, h] */
+export const BSIZE: Record<BKind, [number, number]> = {
+  keep: [4, 4],
+  house: [2, 2],
+  stockpile: [2, 2],
+  granary: [2, 2],
+  farm: [2, 2],
+  palisade: [1, 1],
+  wall: [1, 1],
+  gate: [2, 1],
+  tower: [2, 2],
+  quarry: [2, 2],
+  ram: [2, 1],
+  ladder: [1, 1],
+  catapult: [2, 2],
+  banner: [1, 1],
+  grave: [1, 1],
+  ruin: [2, 2],
+};
+
 export type Race = 'human' | 'elf' | 'orc' | 'dwarf';
 
 export const RACE_INFO: Record<
@@ -68,12 +67,12 @@ export interface Task {
   ty: number;
   targetId?: number;
   progress?: number;
-  work?: number; // sentinel: -1 = done labor this visit
+  work?: number;
 }
 
 export interface Person {
   id: number;
-  kid: number; // kingdom id
+  kid: number;
   x: number;
   y: number;
   role: Role;
@@ -91,6 +90,9 @@ export interface Person {
   lx: number;
   ly: number;
   stuck: number;
+  /** Walk anim frame 0..3 */
+  frame: number;
+  facing: 1 | -1;
 }
 
 export interface Wolf {
@@ -103,6 +105,7 @@ export interface Wolf {
   lx: number;
   ly: number;
   stuck: number;
+  frame: number;
 }
 
 export interface Building {
@@ -115,14 +118,13 @@ export interface Building {
   h: number;
   hp: number;
   maxHp: number;
-  progress: number; // 0..1 construction
+  progress: number;
   upgrading?: boolean;
   workerId?: number;
   done: boolean;
 }
 
 export type Personality = 'turtle' | 'raider' | 'farmer' | 'proud';
-
 export type Relation = 'ally' | 'peace' | 'rival' | 'war';
 
 export function relationOf(hostility: number, atWar: boolean): Relation {
@@ -144,21 +146,15 @@ export interface Kingdom {
   wood: number;
   stone: number;
   food: number;
-  /** Soft currency from taxes */
   gold: number;
-  /** 0..100 Stronghold-style popularity */
   popularity: number;
-  /** Tax level 0..3 (none / low / normal / high) */
   tax: number;
-  /** Ration level 0..2 (half / normal / extra) */
   rations: number;
   morale: number;
-  /** Castle stage 1 village, 2 stone, 3 towers */
   castleStage: number;
   personality: Personality;
-  hostility: Record<number, number>; // otherKid -> hostility 0..100
+  hostility: Record<number, number>;
   warTarget?: number;
-  /** 'raid' steals resources; 'conquer' takes the keep */
   warGoal?: 'raid' | 'conquer';
   intent: string;
   pop: number;
@@ -189,29 +185,16 @@ export interface ChronicleEntry {
 }
 
 export type Tool =
-  | 'pan'
-  | 'paint'
-  | 'sow'
-  | 'seed'
-  | 'lightning'
-  | 'fertility'
-  | 'inspire'
-  | 'fear'
-  | 'blight'
-  | 'fire'
-  | 'rain'
-  | 'quake'
-  | 'spark'
-  | 'truce'
-  | 'gift'
-  | 'inspect';
+  | 'pan' | 'paint' | 'sow' | 'seed' | 'lightning' | 'fertility'
+  | 'inspire' | 'fear' | 'blight' | 'fire' | 'rain' | 'quake'
+  | 'spark' | 'truce' | 'gift' | 'inspect';
 
 export interface World {
   seed: number;
   rngState: number;
   terrain: Uint8Array;
   woodLeft: Uint8Array;
-  occ: Int32Array; // entity occupancy
+  occ: Int32Array;
   buildings: Building[];
   people: Person[];
   wolves: Wolf[];
@@ -237,7 +220,7 @@ export interface World {
     sieges: boolean;
     seasons: boolean;
   };
-  favorites: number[]; // kingdom ids
+  favorites: number[];
 }
 
 export function inMap(x: number, y: number): boolean {
@@ -245,5 +228,33 @@ export function inMap(x: number, y: number): boolean {
 }
 
 export function idx(x: number, y: number): number {
-  return y * MAP_W + x;
+  return (y | 0) * MAP_W + (x | 0);
 }
+
+/** Soft WorldBox-ish palette */
+export const PAL = {
+  deepWater: '#1a3a5c',
+  water: '#2a6a9a',
+  waterHi: '#3a8aba',
+  sand: '#c2b280',
+  sandHi: '#d4c49a',
+  grass: '#4a8a4a',
+  grassHi: '#5a9a5a',
+  grassDark: '#3a6a3a',
+  forest: '#2d5a2d',
+  forestHi: '#3d7a3d',
+  rock: '#6a6a6a',
+  rockHi: '#8a8a8a',
+  farm: '#8a9a3a',
+  farmHi: '#aaba4a',
+  skin: '#e0b090',
+  skinDark: '#c09070',
+  wood: '#6b4423',
+  woodHi: '#8b5a2b',
+  stone: '#8a8a92',
+  stoneDark: '#5a5a62',
+  roof: '#8a3a3a',
+  roofBlue: '#3a5a8a',
+  roofGreen: '#3a7a4a',
+  banner: '#c0a040',
+};

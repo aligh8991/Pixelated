@@ -1,298 +1,259 @@
-/**
- * MiniWorldSprites integration
- * Character sheets: 16x16 frames, 5 cols
- *   typical rows: down walk, up walk, side walk, ...
- * Buildings/nature: small 16/32 tiles on sheets
- */
+/** Procedural micro/free-pixel sprites — no external sheets */
 
-export type ColorName = 'Red' | 'Lime' | 'Cyan' | 'Purple';
+import { PAL, type Race, type Role, type BKind, CHAR_H } from './types';
 
-const COLORS: ColorName[] = ['Red', 'Lime', 'Cyan', 'Purple'];
+function canvas(w: number, h: number): { c: HTMLCanvasElement; g: CanvasRenderingContext2D } {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const g = c.getContext('2d')!;
+  g.imageSmoothingEnabled = false;
+  return { c, g };
+}
 
-type Sheet = {
-  img: HTMLImageElement;
-  fw: number;
-  fh: number;
-  cols: number;
-  rows: number;
-};
+function px(g: CanvasRenderingContext2D, x: number, y: number, col: string, w = 1, h = 1) {
+  g.fillStyle = col;
+  g.fillRect(x | 0, y | 0, w, h);
+}
 
-const sheets = new Map<string, Sheet>();
-let ready = false;
-let loading = false;
-const waiters: Array<() => void> = [];
+/** 4-frame walk strip for a role/race. Returns canvas width = 4 * frameW */
+export function makePersonStrip(role: Role, race: Race, teamColor: string): HTMLCanvasElement {
+  const fw = 10;
+  const fh = CHAR_H;
+  const { c, g } = canvas(fw * 4, fh);
 
-function add(path: string, key: string, fw: number, fh: number): void {
-  const img = new Image();
-  img.decoding = 'async';
-  img.onload = () => {
-    const cols = Math.max(1, Math.floor(img.naturalWidth / fw));
-    const rows = Math.max(1, Math.floor(img.naturalHeight / fh));
-    sheets.set(key, { img, fw, fh, cols, rows });
-    check();
+  const skin = race === 'orc' ? '#5a8a4a' : race === 'elf' ? '#f0d0b0' : race === 'dwarf' ? '#d0a080' : PAL.skin;
+  const skinD = race === 'orc' ? '#3a6a2a' : PAL.skinDark;
+  const bodyH = race === 'dwarf' ? 5 : race === 'orc' ? 7 : race === 'elf' ? 8 : 6;
+  const headY = race === 'dwarf' ? 3 : 2;
+  const legBase = headY + 3 + bodyH - 2;
+
+  for (let f = 0; f < 4; f++) {
+    const ox = f * fw;
+    const legOff = f === 1 || f === 3 ? 1 : 0;
+    const legOff2 = f === 1 || f === 3 ? 0 : 1;
+
+    // legs
+    px(g, ox + 3, legBase + legOff, '#2a2a3a', 2, 3);
+    px(g, ox + 6, legBase + legOff2, '#2a2a3a', 2, 3);
+
+    // body
+    const tunic = role === 'spear' || role === 'archer' ? teamColor : role === 'farmer' ? '#6a8a3a' : '#4a5a6a';
+    px(g, ox + 2, headY + 3, tunic, 6, bodyH);
+    if (role === 'spear' || role === 'archer') {
+      // simple armor highlight
+      px(g, ox + 3, headY + 4, '#c0c0c8', 4, 2);
+    }
+
+    // head
+    px(g, ox + 3, headY, skin, 4, 4);
+    px(g, ox + 3, headY + 3, skinD, 4, 1);
+    // eyes
+    px(g, ox + 4, headY + 1, '#1a1a1a', 1, 1);
+    px(g, ox + 6, headY + 1, '#1a1a1a', 1, 1);
+
+    // race props
+    if (race === 'elf') {
+      px(g, ox + 2, headY + 1, skin, 1, 2); // ear
+      px(g, ox + 7, headY + 1, skin, 1, 2);
+    }
+    if (race === 'dwarf') {
+      px(g, ox + 3, headY + 3, '#6a3a1a', 4, 2); // beard
+    }
+    if (race === 'orc') {
+      px(g, ox + 2, headY + 2, skinD, 1, 1);
+      px(g, ox + 7, headY + 2, skinD, 1, 1);
+    }
+
+    // helmet / hat for military
+    if (role === 'spear' || role === 'archer') {
+      px(g, ox + 2, headY - 1, '#7a7a82', 6, 2);
+      px(g, ox + 4, headY - 2, '#7a7a82', 2, 1);
+    }
+
+    // weapon
+    if (role === 'spear') {
+      px(g, ox + 8, headY, '#a0a0a8', 1, 8);
+      px(g, ox + 7, headY, '#c0c0c8', 2, 1);
+    }
+    if (role === 'archer') {
+      px(g, ox + 1, headY + 2, '#6b4423', 1, 6);
+      px(g, ox + 0, headY + 3, '#8b5a2b', 1, 4);
+    }
+    if (role === 'farmer') {
+      px(g, ox + 8, headY + 4, '#6b4423', 1, 5);
+    }
+    if (role === 'woodcutter') {
+      px(g, ox + 8, headY + 3, '#4a4a52', 2, 2);
+      px(g, ox + 8, headY + 5, '#6b4423', 1, 4);
+    }
+  }
+  return c;
+}
+
+export function makeWolfStrip(): HTMLCanvasElement {
+  const fw = 12;
+  const fh = 8;
+  const { c, g } = canvas(fw * 4, fh);
+  for (let f = 0; f < 4; f++) {
+    const ox = f * fw;
+    const bob = f % 2;
+    px(g, ox + 2, 3 + bob, '#5a5a62', 8, 3);
+    px(g, ox + 1, 4 + bob, '#5a5a62', 2, 2);
+    px(g, ox + 9, 2 + bob, '#5a5a62', 3, 3); // head
+    px(g, ox + 11, 3 + bob, '#3a3a42', 2, 1); // snout
+    px(g, ox + 10, 2 + bob, '#e0e0e0', 1, 1); // eye
+    px(g, ox + 3, 6 + bob, '#3a3a42', 2, 2);
+    px(g, ox + 7, 6 + (1 - bob), '#3a3a42', 2, 2);
+  }
+  return c;
+}
+
+/** Draw building into a canvas sized to footprint * scale */
+export function makeBuilding(kind: BKind, teamColor: string, scale = 16): HTMLCanvasElement {
+  const sizes: Record<string, [number, number]> = {
+    keep: [4, 4],
+    house: [2, 2],
+    stockpile: [2, 2],
+    granary: [2, 2],
+    farm: [2, 2],
+    tower: [2, 2],
+    quarry: [2, 2],
+    catapult: [2, 2],
+    gate: [2, 1],
+    ram: [2, 1],
+    palisade: [1, 1],
+    wall: [1, 1],
+    banner: [1, 1],
+    grave: [1, 1],
+    ruin: [2, 2],
+    ladder: [1, 1],
   };
-  img.onerror = () => check();
-  img.src = path;
-}
+  const [cw, ch] = sizes[kind] || [1, 1];
+  const w = cw * scale;
+  const h = ch * scale;
+  const { c, g } = canvas(w, h);
 
-let pending = 0;
-function check(): void {
-  pending--;
-  if (pending <= 0) {
-    ready = true;
-    for (const w of waiters) w();
-    waiters.length = 0;
-  }
-}
-
-export function loadSprites(): Promise<void> {
-  if (ready) return Promise.resolve();
-  if (loading) return new Promise((r) => waiters.push(r));
-  loading = true;
-
-  const jobs: Array<[string, string, number, number]> = [];
-
-  // Workers 16x16
-  for (const c of COLORS) {
-    jobs.push([`./sprites/mw/workers/Farmer${c}.png`, `worker_${c}`, 16, 16]);
-  }
-  // Melee / ranged
-  for (const c of COLORS) {
-    jobs.push([`./sprites/mw/melee/Spearman${c}.png`, `spear_${c}`, 16, 16]);
-    jobs.push([`./sprites/mw/melee/Swordsman${c}.png`, `sword_${c}`, 16, 16]);
-    jobs.push([`./sprites/mw/melee/Axeman${c}.png`, `axe_${c}`, 16, 16]);
-    jobs.push([`./sprites/mw/ranged/Bowman${c}.png`, `bow_${c}`, 16, 16]);
-  }
-
-  // Buildings — keep is 32x32 cells on 96x64 sheet
-  jobs.push(['./sprites/mw/buildings/Keep.png', 'keep_wood', 32, 32]);
-  jobs.push(['./sprites/mw/buildings/Huts.png', 'huts_wood', 16, 16]);
-  jobs.push(['./sprites/mw/buildings/Houses.png', 'houses_wood', 16, 32]);
-  jobs.push(['./sprites/mw/buildings/Tower.png', 'tower_wood', 16, 32]);
-  jobs.push(['./sprites/mw/buildings/Resources.png', 'resources_wood', 16, 16]);
-  jobs.push(['./sprites/mw/buildings/Barracks.png', 'barracks_wood', 32, 16]);
-  jobs.push(['./sprites/mw/buildings/Workshops.png', 'workshop_wood', 16, 16]);
-
-  for (const c of COLORS) {
-    jobs.push([`./sprites/mw/buildings/${c}Keep.png`, `keep_${c}`, 32, 32]);
-    jobs.push([`./sprites/mw/buildings/${c}Huts.png`, `huts_${c}`, 16, 16]);
-    jobs.push([`./sprites/mw/buildings/${c}Houses.png`, `houses_${c}`, 16, 32]);
-    jobs.push([`./sprites/mw/buildings/${c}Tower.png`, `tower_${c}`, 16, 32]);
-    jobs.push([`./sprites/mw/buildings/${c}Resources.png`, `resources_${c}`, 16, 16]);
-  }
-
-  // Nature
-  jobs.push(['./sprites/mw/nature/Trees.png', 'trees', 16, 16]);
-  jobs.push(['./sprites/mw/nature/PineTrees.png', 'pines', 16, 16]);
-  jobs.push(['./sprites/mw/nature/Wheatfield.png', 'wheat', 16, 16]);
-  jobs.push(['./sprites/mw/nature/Rocks.png', 'rocks', 16, 16]);
-  jobs.push(['./sprites/mw/nature/DeadTrees.png', 'deadtrees', 16, 16]);
-
-  // Ground
-  jobs.push(['./sprites/mw/ground/Grass.png', 'grass', 16, 16]);
-  jobs.push(['./sprites/mw/ground/TexturedGrass.png', 'grass2', 16, 16]);
-  jobs.push(['./sprites/mw/ground/Shore.png', 'shore', 16, 16]);
-
-  // Animals / walls
-  jobs.push(['./sprites/mw/animals/Boar.png', 'boar', 16, 16]);
-  jobs.push(['./sprites/mw/animals/Sheep.png', 'sheep', 16, 16]);
-  jobs.push(['./sprites/mw/walls/SpearWall.png', 'spearwall', 16, 16]);
-
-  pending = jobs.length;
-  for (const [path, key, fw, fh] of jobs) add(path, key, fw, fh);
-
-  return new Promise((r) => waiters.push(r));
-}
-
-export function spritesReady(): boolean {
-  return ready;
-}
-
-export function kingdomColorName(kid: number): ColorName {
-  return COLORS[((kid % COLORS.length) + COLORS.length) % COLORS.length];
-}
-
-/** Direction: 0 down, 1 up, 2 left/right (side) — matches typical sheet rows */
-export function dirFromDelta(dx: number, dy: number): { row: number; flip: boolean } {
-  if (Math.abs(dx) > Math.abs(dy)) {
-    return { row: 2, flip: dx < 0 }; // side, flip if left
-  }
-  if (dy < 0) return { row: 1, flip: false }; // up
-  return { row: 0, flip: false }; // down
-}
-
-function getSheet(key: string): Sheet | null {
-  return sheets.get(key) ?? null;
-}
-
-/** Draw a frame from a sheet. col/row are frame indices. */
-export function drawFrame(
-  ctx: CanvasRenderingContext2D,
-  key: string,
-  col: number,
-  row: number,
-  dx: number,
-  dy: number,
-  scale: number,
-  flip = false
-): boolean {
-  const s = getSheet(key);
-  if (!s || !s.img.complete || s.img.naturalWidth === 0) return false;
-  const c = ((col % s.cols) + s.cols) % s.cols;
-  const r = Math.min(row, s.rows - 1);
-  const sx = c * s.fw;
-  const sy = r * s.fh;
-  const dw = s.fw * scale;
-  const dh = s.fh * scale;
-  ctx.save();
-  if (flip) {
-    ctx.translate(dx + dw / 2, dy);
-    ctx.scale(-1, 1);
-    ctx.drawImage(s.img, sx, sy, s.fw, s.fh, -dw / 2, 0, dw, dh);
-  } else {
-    ctx.drawImage(s.img, sx, sy, s.fw, s.fh, dx, dy, dw, dh);
-  }
-  ctx.restore();
-  return true;
-}
-
-/** Character: animated walk. timeMs drives frame. */
-export function drawUnit(
-  ctx: CanvasRenderingContext2D,
-  role: string,
-  color: ColorName,
-  cx: number,
-  cy: number,
-  scale: number,
-  dirRow: number,
-  flip: boolean,
-  timeMs: number,
-  moving: boolean
-): boolean {
-  let key = `worker_${color}`;
-  if (role === 'spear' || role === 'rammer') key = `spear_${color}`;
-  else if (role === 'archer') key = `bow_${color}`;
-  else if (role === 'mason' || role === 'woodcutter') key = `axe_${color}`;
-  else if (role === 'farmer') key = `worker_${color}`;
-  else key = `worker_${color}`;
-
-  // Prefer sword for generic military fallback
-  if (!getSheet(key)) {
-    key = `sword_${color}`;
-  }
-  if (!getSheet(key)) {
-    key = `worker_${color}`;
-  }
-
-  const s = getSheet(key);
-  if (!s) return false;
-
-  // Walk cycle across columns; idle = col 0
-  const frame = moving ? Math.floor(timeMs / 120) % Math.min(4, s.cols) : 0;
-  const row = Math.min(dirRow, s.rows - 1);
-  const dw = s.fw * scale;
-  const dh = s.fh * scale;
-  // Anchor bottom-center at (cx, cy)
-  return drawFrame(ctx, key, frame, row, cx - dw / 2, cy - dh, scale, flip);
-}
-
-export function drawBuildingSprite(
-  ctx: CanvasRenderingContext2D,
-  kind: string,
-  color: ColorName,
-  cx: number,
-  cy: number,
-  targetH: number,
-  variant = 0
-): boolean {
-  let key = 'keep_wood';
-  let cell = 32;
-  if (kind === 'keep' || kind === 'banner') {
-    key = getSheet(`keep_${color}`) ? `keep_${color}` : 'keep_wood';
-    cell = 32;
-  } else if (kind === 'tower') {
-    key = getSheet(`tower_${color}`) ? `tower_${color}` : 'tower_wood';
-    cell = 16;
-  } else if (kind === 'stockpile' || kind === 'quarry' || kind === 'granary') {
-    key = getSheet(`resources_${color}`) ? `resources_${color}` : 'resources_wood';
-    cell = 16;
+  if (kind === 'keep') {
+    // stone base
+    px(g, 2, h * 0.35, PAL.stone, w - 4, h * 0.65);
+    px(g, 4, h * 0.4, PAL.stoneDark, w - 8, h * 0.15);
+    // towers at corners
+    for (const [tx, ty] of [[0, 0.2], [w - scale, 0.2], [0, 0.55], [w - scale, 0.55]]) {
+      px(g, tx as number, (ty as number) * h, PAL.stone, scale, h * 0.45);
+      px(g, (tx as number) + 2, (ty as number) * h - 4, teamColor, scale - 4, 6);
+    }
+    // main roof
+    px(g, scale * 0.5, h * 0.15, teamColor, w - scale, h * 0.25);
+    px(g, scale * 0.7, h * 0.08, PAL.banner, w - scale * 1.4, 6);
+    // door
+    px(g, w / 2 - 4, h - 12, '#3a2a1a', 8, 12);
+    // windows
+    px(g, scale + 4, h * 0.5, '#1a2a3a', 4, 4);
+    px(g, w - scale - 8, h * 0.5, '#1a2a3a', 4, 4);
+  } else if (kind === 'house') {
+    px(g, 2, h * 0.4, PAL.wood, w - 4, h * 0.6);
+    px(g, 0, h * 0.25, teamColor, w, h * 0.25);
+    // roof peak
+    px(g, 2, h * 0.15, teamColor, w - 4, h * 0.15);
+    px(g, w / 2 - 3, h - 10, '#3a2a1a', 6, 10);
+    px(g, 4, h * 0.55, '#1a2a3a', 3, 3);
+  } else if (kind === 'stockpile') {
+    px(g, 1, h * 0.5, PAL.wood, w - 2, h * 0.5);
+    px(g, 3, h * 0.35, PAL.woodHi, w - 6, 4);
+    px(g, 4, h * 0.55, '#5a3a1a', 4, 4);
+    px(g, w - 10, h * 0.6, PAL.stone, 5, 5);
+  } else if (kind === 'granary') {
+    px(g, 2, h * 0.3, PAL.wood, w - 4, h * 0.7);
+    px(g, 0, h * 0.2, teamColor, w, h * 0.2);
+    px(g, 4, h * 0.45, '#c2a050', 6, 6);
   } else if (kind === 'farm') {
-    key = 'wheat';
-    cell = 16;
-  } else if (kind === 'palisade' || kind === 'wall' || kind === 'gate') {
-    key = 'spearwall';
-    cell = 16;
-  } else {
-    // small hut / house
-    key = getSheet(`huts_${color}`) ? `huts_${color}` : 'huts_wood';
-    cell = 16;
-  }
-
-  const s = getSheet(key);
-  if (!s) return false;
-  const col = variant % s.cols;
-  const row = kind === 'keep' || kind === 'banner' ? (variant % s.rows) : 0;
-  const scale = targetH / s.fh;
-  const dw = s.fw * scale;
-  const dh = s.fh * scale;
-  return drawFrame(ctx, key, col, row, cx - dw / 2, cy - dh, scale, false);
-}
-
-export function drawTreeSprite(
-  ctx: CanvasRenderingContext2D,
-  cx: number,
-  cy: number,
-  scale: number,
-  variant: number
-): boolean {
-  const key = variant % 2 === 0 ? 'trees' : 'pines';
-  const s = getSheet(key);
-  if (!s) return false;
-  const col = variant % s.cols;
-  const dw = s.fw * scale;
-  const dh = s.fh * scale;
-  return drawFrame(ctx, key, col, 0, cx - dw / 2, cy - dh, scale, false);
-}
-
-export function drawBoar(
-  ctx: CanvasRenderingContext2D,
-  cx: number,
-  cy: number,
-  scale: number,
-  timeMs: number,
-  flip: boolean
-): boolean {
-  const s = getSheet('boar');
-  if (!s) return false;
-  const frame = Math.floor(timeMs / 140) % Math.min(4, s.cols);
-  const dw = s.fw * scale;
-  const dh = s.fh * scale;
-  return drawFrame(ctx, 'boar', frame, 0, cx - dw / 2, cy - dh, scale, flip);
-}
-
-/** Oriented wall segment: horizontal or vertical */
-export function drawWallSegment(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  vertical: boolean
-): boolean {
-  const s = getSheet('spearwall');
-  if (!s) return false;
-  const scale = Math.min(w, h) / s.fw;
-  const cols = Math.max(1, Math.round(w / (s.fw * scale)));
-  const rows = Math.max(1, Math.round(h / (s.fh * scale)));
-  if (vertical) {
-    for (let i = 0; i < rows; i++) {
-      drawFrame(ctx, 'spearwall', i % s.cols, 0, x, y + i * s.fh * scale, scale, false);
+    px(g, 0, h * 0.6, PAL.farm, w, h * 0.4);
+    for (let i = 0; i < 4; i++) {
+      px(g, 2 + i * 4, h * 0.45, '#d4c060', 2, h * 0.25);
     }
+  } else if (kind === 'tower') {
+    px(g, 3, h * 0.2, PAL.stone, w - 6, h * 0.8);
+    px(g, 1, h * 0.1, teamColor, w - 2, h * 0.2);
+    px(g, 5, h * 0.4, '#1a2a3a', 3, 3);
+    px(g, w - 9, h * 0.4, '#1a2a3a', 3, 3);
+  } else if (kind === 'wall' || kind === 'palisade') {
+    const col = kind === 'wall' ? PAL.stone : PAL.wood;
+    px(g, 1, 2, col, w - 2, h - 2);
+    px(g, 0, 0, col, w, 3);
+  } else if (kind === 'gate') {
+    px(g, 0, 0, PAL.stone, w, h);
+    px(g, w * 0.25, 2, '#3a2a1a', w * 0.5, h - 2);
+    px(g, w * 0.45, h * 0.4, '#c0a040', 3, 3);
+  } else if (kind === 'quarry') {
+    px(g, 0, h * 0.4, PAL.rock, w, h * 0.6);
+    px(g, 2, h * 0.25, PAL.rockHi, w - 4, h * 0.3);
+  } else if (kind === 'ram') {
+    px(g, 0, h * 0.3, PAL.wood, w, h * 0.5);
+    px(g, w - 6, h * 0.2, '#4a4a52', 6, h * 0.6);
+  } else if (kind === 'catapult') {
+    px(g, 2, h * 0.5, PAL.wood, w - 4, h * 0.4);
+    px(g, w * 0.3, h * 0.15, PAL.woodHi, 3, h * 0.5);
+    px(g, w * 0.2, h * 0.1, '#5a5a62', 8, 4);
+  } else if (kind === 'banner') {
+    px(g, w / 2 - 1, 2, PAL.wood, 2, h - 2);
+    px(g, w / 2 + 1, 2, teamColor, w / 2 - 1, h * 0.45);
+  } else if (kind === 'grave' || kind === 'ruin') {
+    px(g, 2, h * 0.3, PAL.stoneDark, w - 4, h * 0.7);
   } else {
-    for (let i = 0; i < cols; i++) {
-      // rotate-ish by flipping isn't enough; draw normal and accept horizontal stamp
-      drawFrame(ctx, 'spearwall', i % s.cols, Math.min(1, s.rows - 1), x + i * s.fw * scale, y, scale, false);
-    }
+    px(g, 1, 1, PAL.wood, w - 2, h - 2);
   }
-  return true;
+  return c;
+}
+
+/** Free-pixel tree cluster */
+export function makeTree(scale = 16): HTMLCanvasElement {
+  const { c, g } = canvas(scale, scale + 4);
+  px(g, scale * 0.4, scale * 0.55, PAL.wood, scale * 0.2, scale * 0.5);
+  px(g, scale * 0.15, scale * 0.15, PAL.forest, scale * 0.7, scale * 0.55);
+  px(g, scale * 0.25, scale * 0.05, PAL.forestHi, scale * 0.5, scale * 0.35);
+  return c;
+}
+
+/** Cache of generated sprites */
+const personCache = new Map<string, HTMLCanvasElement>();
+const buildCache = new Map<string, HTMLCanvasElement>();
+let wolfStrip: HTMLCanvasElement | null = null;
+let treeImg: HTMLCanvasElement | null = null;
+
+export function personSprite(role: Role, race: Race, color: string): HTMLCanvasElement {
+  const key = `${role}:${race}:${color}`;
+  let s = personCache.get(key);
+  if (!s) {
+    s = makePersonStrip(role, race, color);
+    personCache.set(key, s);
+  }
+  return s;
+}
+
+export function buildingSprite(kind: BKind, color: string): HTMLCanvasElement {
+  const key = `${kind}:${color}`;
+  let s = buildCache.get(key);
+  if (!s) {
+    s = makeBuilding(kind, color, 16);
+    buildCache.set(key, s);
+  }
+  return s;
+}
+
+export function wolfSprite(): HTMLCanvasElement {
+  if (!wolfStrip) wolfStrip = makeWolfStrip();
+  return wolfStrip;
+}
+
+export function treeSprite(): HTMLCanvasElement {
+  if (!treeImg) treeImg = makeTree(16);
+  return treeImg;
+}
+
+export function clearSpriteCache() {
+  personCache.clear();
+  buildCache.clear();
+  wolfStrip = null;
+  treeImg = null;
 }

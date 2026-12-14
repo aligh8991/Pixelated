@@ -1,43 +1,29 @@
-/** World generation, mutation helpers, planting kingdoms */
+/** World generation and helpers */
 
 import {
-  MAP_W,
-  MAP_H,
-  T,
-  inMap,
-  idx,
-  type World,
-  type Terrain,
-  type Kingdom,
-  type Building,
-  type Person,
-  type Personality,
-  type ChronicleEntry,
-  type Race,
-  RACE_INFO,
+  MAP_W, MAP_H, T, BSIZE, inMap, idx,
+  type World, type Terrain, type Kingdom, type Building, type Person,
+  type Personality, type Race, type BKind, RACE_INFO,
 } from './types';
 
-const FOLK = [
-  { name: 'Amber', color: '#c47a3a', banner: '#e8a04a', race: 'human' as Race },
-  { name: 'Holt', color: '#3a6b4a', banner: '#5a9b6a', race: 'elf' as Race },
-  { name: 'Riven', color: '#4a5a8a', banner: '#6a7aba', race: 'human' as Race },
-  { name: 'Cinder', color: '#8a3a3a', banner: '#ba5a5a', race: 'orc' as Race },
-  { name: 'Moss', color: '#2a6a5a', banner: '#4a9a7a', race: 'elf' as Race },
-  { name: 'Thorn', color: '#6a4a2a', banner: '#9a7a4a', race: 'dwarf' as Race },
+const FOLK: { name: string; color: string; banner: string; race: Race }[] = [
+  { name: 'Amber', color: '#c47a3a', banner: '#e8a04a', race: 'human' },
+  { name: 'Holt', color: '#3a6b4a', banner: '#5a9b6a', race: 'elf' },
+  { name: 'Riven', color: '#4a5a8a', banner: '#6a7aba', race: 'human' },
+  { name: 'Cinder', color: '#8a3a3a', banner: '#ba5a5a', race: 'orc' },
+  { name: 'Moss', color: '#2a6a5a', banner: '#4a9a7a', race: 'elf' },
+  { name: 'Thorn', color: '#6a4a2a', banner: '#9a7a4a', race: 'dwarf' },
 ];
 
 const RACES: Race[] = ['human', 'elf', 'orc', 'dwarf'];
-
 const NAMES = [
   'Ash', 'Bram', 'Cora', 'Dunn', 'Eira', 'Finn', 'Gwen', 'Hale',
   'Ivy', 'Joss', 'Kell', 'Lark', 'Mira', 'Noll', 'Opal', 'Pax',
   'Quinn', 'Reed', 'Sable', 'Tess', 'Ulric', 'Vesper', 'Wren', 'Yara',
 ];
-
 const PERSONALITIES: Personality[] = ['turtle', 'raider', 'farmer', 'proud'];
 
 export function rng(w: World): number {
-  // xorshift
   let s = w.rngState | 0;
   s ^= s << 13;
   s ^= s >>> 17;
@@ -76,7 +62,7 @@ export function createWorld(seed = Date.now() & 0xffff): World {
     tool: 'pan',
     paintTerrain: T.GRASS,
     chronicle: [],
-    camera: { x: MAP_W / 2, y: MAP_H / 2, zoom: 0.65 },
+    camera: { x: MAP_W / 2 - 12, y: MAP_H / 2 - 10, zoom: 0.55 },
     shake: 0,
     flash: 0,
     paused: false,
@@ -84,7 +70,6 @@ export function createWorld(seed = Date.now() & 0xffff): World {
     favorites: [],
   };
 
-  // Island generation
   const cx = MAP_W / 2;
   const cy = MAP_H / 2;
   for (let y = 0; y < MAP_H; y++) {
@@ -93,18 +78,18 @@ export function createWorld(seed = Date.now() & 0xffff): World {
       const dy = (y - cy) / (MAP_H * 0.42);
       const dist = Math.sqrt(dx * dx + dy * dy);
       const n =
-        noise2(x * 0.08, y * 0.08, seed) * 0.45 +
-        noise2(x * 0.2, y * 0.2, seed + 1) * 0.3 +
-        noise2(x * 0.05, y * 0.05, seed + 2) * 0.25;
-      const h = 0.62 - dist + n * 0.35;
+        noise2(x * 0.07, y * 0.07, seed) * 0.45 +
+        noise2(x * 0.18, y * 0.18, seed + 1) * 0.3 +
+        noise2(x * 0.04, y * 0.04, seed + 2) * 0.25;
+      const h = 0.6 - dist + n * 0.38;
       const i = idx(x, y);
       if (h < 0.12) {
         w.terrain[i] = T.WATER;
       } else if (h < 0.2) {
         w.terrain[i] = T.SAND;
-      } else if (h > 0.72 && noise2(x * 0.15, y * 0.15, seed + 3) > 0.55) {
+      } else if (h > 0.72 && n > 0.55) {
         w.terrain[i] = T.ROCK;
-      } else if (noise2(x * 0.12, y * 0.12, seed + 4) > 0.62 && h > 0.28) {
+      } else if (n > 0.62) {
         w.terrain[i] = T.FOREST;
         w.woodLeft[i] = 3 + roll(w, 3);
       } else {
@@ -113,176 +98,124 @@ export function createWorld(seed = Date.now() & 0xffff): World {
     }
   }
 
-  // Plant two starter kingdoms on opposite shores
-  plantKingdom(w, 0);
-  plantKingdom(w, 1);
-
-  log(w, 'The island wakes. Two folk raise banners.');
+  // Plant several kingdoms
+  for (let i = 0; i < 5; i++) plantKingdom(w, i);
+  log(w, 'The island awakens.');
   return w;
 }
 
-function findKeepSite(w: World): { x: number; y: number } | null {
+export function plantKingdom(w: World, folkIndex?: number): Kingdom | null {
+  const folk = FOLK[(folkIndex ?? w.kingdoms.length) % FOLK.length];
+  // Find grass patch away from others
   for (let attempt = 0; attempt < 80; attempt++) {
-    const x = 8 + roll(w, MAP_W - 16);
-    const y = 8 + roll(w, MAP_H - 16);
-    if (!isGoodKeep(w, x, y)) continue;
-    // away from other keeps
-    let ok = true;
+    const x = 12 + roll(w, MAP_W - 24);
+    const y = 12 + roll(w, MAP_H - 24);
+    if (w.terrain[idx(x, y)] !== T.GRASS && w.terrain[idx(x, y)] !== T.SAND) continue;
+    let far = true;
     for (const k of w.kingdoms) {
-      if (Math.hypot(k.keepX - x, k.keepY - y) < 22) ok = false;
+      if (Math.hypot(k.keepX - x, k.keepY - y) < 28) {
+        far = false;
+        break;
+      }
     }
-    if (ok) return { x, y };
+    if (!far) continue;
+
+    const race: Race = folk.race ?? RACES[w.kingdoms.length % RACES.length];
+    const k: Kingdom = {
+      id: w.nextId++,
+      name: folk.name,
+      color: folk.color,
+      banner: folk.banner,
+      race,
+      keepX: x,
+      keepY: y,
+      wood: race === 'elf' ? 30 : 24,
+      stone: race === 'dwarf' ? 16 : 8,
+      food: 28,
+      gold: 12,
+      popularity: 65,
+      tax: 1,
+      rations: 1,
+      morale: 70,
+      castleStage: 1,
+      personality: PERSONALITIES[roll(w, PERSONALITIES.length)],
+      hostility: {},
+      intent: 'settling',
+      pop: 0,
+      deaths: 0,
+      births: 0,
+      secure: false,
+      wallPlan: [],
+      lord: NAMES[roll(w, NAMES.length)],
+    };
+    w.kingdoms.push(k);
+
+    const [kw, kh] = BSIZE.keep;
+    addBuilding(w, k.id, 'keep', x, y, kw, kh, true);
+    // clear forest around keep
+    for (let dy = -2; dy < kh + 2; dy++) {
+      for (let dx = -2; dx < kw + 2; dx++) {
+        const tx = x + dx;
+        const ty = y + dy;
+        if (!inMap(tx, ty)) continue;
+        const t = w.terrain[idx(tx, ty)];
+        if (t === T.FOREST || t === T.WATER) w.terrain[idx(tx, ty)] = T.GRASS;
+        w.woodLeft[idx(tx, ty)] = 0;
+      }
+    }
+    // starter people
+    for (let i = 0; i < 6; i++) {
+      spawnPerson(w, k.id, x + roll(w, 4), y + kh + roll(w, 3));
+    }
+    // wall plan (rectangle)
+    const margin = 5;
+    const x0 = x - margin;
+    const y0 = y - margin;
+    const x1 = x + kw + margin;
+    const y1 = y + kh + margin;
+    for (let wx = x0; wx <= x1; wx++) {
+      k.wallPlan.push({ x: wx, y: y0, kind: 'palisade' });
+      k.wallPlan.push({ x: wx, y: y1, kind: 'palisade' });
+    }
+    for (let wy = y0 + 1; wy < y1; wy++) {
+      k.wallPlan.push({ x: x0, y: wy, kind: 'palisade' });
+      k.wallPlan.push({ x: x1, y: wy, kind: 'palisade' });
+    }
+    // gate
+    k.wallPlan.push({ x: x + 1, y: y1, kind: 'gate' });
+
+    log(w, `${k.name} founds a ${RACE_INFO[race].label} settlement.`, k.id);
+    return k;
   }
   return null;
-}
-
-function isGoodKeep(w: World, x: number, y: number): boolean {
-  for (let dy = 0; dy < 2; dy++) {
-    for (let dx = 0; dx < 2; dx++) {
-      const t = w.terrain[idx(x + dx, y + dy)];
-      if (t === T.WATER || t === T.ROCK || t === T.FOREST) return false;
-    }
-  }
-  return true;
-}
-
-export function plantKingdom(w: World, folkIndex?: number): Kingdom | null {
-  const site = findKeepSite(w);
-  if (!site) return null;
-  const fi = folkIndex ?? w.kingdoms.length % FOLK.length;
-  const folk = FOLK[fi % FOLK.length];
-  const kid = w.nextId++;
-  const personality = PERSONALITIES[roll(w, PERSONALITIES.length)];
-  // Cycle races; folk table suggests defaults but every kingdom gets a race
-  const race: Race = folk.race ?? RACES[w.kingdoms.length % RACES.length];
-
-  const k: Kingdom = {
-    id: kid,
-    name: folk.name,
-    color: folk.color,
-    banner: folk.banner,
-    race,
-    keepX: site.x,
-    keepY: site.y,
-    wood: race === 'elf' ? 28 : 24,
-    stone: race === 'dwarf' ? 14 : 8,
-    food: 40,
-    gold: 10,
-    popularity: 65,
-    tax: 1,
-    rations: 1,
-    morale: 70,
-    castleStage: 1,
-    personality,
-    hostility: {},
-    intent: 'settling',
-    pop: 0,
-    deaths: 0,
-    births: 0,
-    secure: false,
-    wallPlan: [],
-    lord: NAMES[roll(w, NAMES.length)],
-  };
-
-  // Register kingdom BEFORE spawning people (spawnPerson looks it up)
-  w.kingdoms.push(k);
-
-  // Keep 2x2
-  addBuilding(w, kid, 'keep', site.x, site.y, 2, 2, true);
-  // Stockpile + granary
-  addBuilding(w, kid, 'stockpile', site.x + 3, site.y, 1, 1, true);
-  addBuilding(w, kid, 'granary', site.x + 3, site.y + 1, 1, 1, true);
-  // Initial farms
-  for (let i = 0; i < 2; i++) {
-    const fx = site.x - 2 + roll(w, 6);
-    const fy = site.y + 3 + roll(w, 3);
-    if (inMap(fx, fy) && w.terrain[idx(fx, fy)] === T.GRASS) {
-      addBuilding(w, kid, 'farm', fx, fy, 1, 1, false);
-      w.terrain[idx(fx, fy)] = T.FARM;
-    }
-  }
-
-  // Starter people
-  for (let i = 0; i < 6; i++) {
-    spawnPerson(w, kid, site.x + 0.5 + roll(w, 3), site.y + 2.5 + roll(w, 2));
-  }
-
-  // Wall plan ring
-  planWallRing(w, k);
-
-  log(w, `${k.name} raises a keep under ${k.lord}.`, kid);
-  return k;
-}
-
-function planWallRing(w: World, k: Kingdom): void {
-  const cx = k.keepX + 1;
-  const cy = k.keepY + 1;
-  const r = 6;
-  const plan: { x: number; y: number; kind: 'palisade' | 'gate' | 'tower' }[] = [];
-  const seen = new Set<string>();
-
-  for (let a = 0; a < 64; a++) {
-    const ang = (a / 64) * Math.PI * 2;
-    const x = Math.round(cx + Math.cos(ang) * r);
-    const y = Math.round(cy + Math.sin(ang) * r);
-    const key = `${x},${y}`;
-    if (seen.has(key) || !inMap(x, y)) continue;
-    if (w.terrain[idx(x, y)] === T.WATER) continue;
-    seen.add(key);
-    plan.push({ x, y, kind: 'palisade' });
-  }
-
-  // Gates on cardinal
-  const gates = [
-    { x: cx, y: cy - r },
-    { x: cx, y: cy + r },
-    { x: cx - r, y: cy },
-    { x: cx + r, y: cy },
-  ];
-  for (const g of gates) {
-    if (!inMap(g.x, g.y)) continue;
-    const existing = plan.find((p) => p.x === g.x && p.y === g.y);
-    if (existing) existing.kind = 'gate';
-    else plan.push({ x: g.x, y: g.y, kind: 'gate' });
-  }
-
-  // Towers at corners
-  for (let i = 0; i < plan.length; i += Math.max(4, (plan.length / 4) | 0)) {
-    if (plan[i].kind === 'palisade') plan[i].kind = 'tower';
-  }
-
-  k.wallPlan = plan.slice(0, 44);
 }
 
 export function addBuilding(
   w: World,
   kid: number,
-  kind: Building['kind'],
+  kind: BKind,
   x: number,
   y: number,
-  bw = 1,
-  bh = 1,
+  bw?: number,
+  bh?: number,
   done = false
 ): Building {
+  const [dw, dh] = BSIZE[kind] || [1, 1];
+  const width = bw ?? dw;
+  const height = bh ?? dh;
   const maxHp =
     kind === 'keep' ? 200 :
-    kind === 'wall' ? 80 :
-    kind === 'palisade' ? 40 :
-    kind === 'tower' ? 60 :
-    kind === 'gate' ? 70 :
-    kind === 'ram' ? 50 :
-    kind === 'catapult' ? 40 :
-    kind === 'granary' ? 45 :
-    kind === 'stockpile' ? 40 : 30;
-
+    kind === 'wall' || kind === 'tower' ? 80 :
+    kind === 'gate' ? 100 :
+    kind === 'palisade' ? 40 : 50;
   const b: Building = {
     id: w.nextId++,
     kid,
     kind,
-    x,
-    y,
-    w: bw,
-    h: bh,
+    x: x | 0,
+    y: y | 0,
+    w: width,
+    h: height,
     hp: done ? maxHp : 1,
     maxHp,
     progress: done ? 1 : 0,
@@ -294,12 +227,14 @@ export function addBuilding(
 
 export function spawnPerson(w: World, kid: number, x: number, y: number): Person {
   const k = w.kingdoms.find((kk) => kk.id === kid);
+  const roles = ['villager', 'farmer', 'woodcutter', 'mason', 'spear', 'archer'] as const;
+  const role = roles[roll(w, roles.length)];
   const p: Person = {
     id: w.nextId++,
     kid,
     x,
     y,
-    role: 'villager',
+    role,
     hp: 10,
     maxHp: 10,
     hunger: 0,
@@ -309,35 +244,31 @@ export function spawnPerson(w: World, kid: number, x: number, y: number): Person
     path: [],
     carrying: null,
     work: 0,
-    color: k?.color ?? '#c47a3a',
+    color: k?.color ?? '#888',
     lx: x,
     ly: y,
     stuck: 0,
+    frame: roll(w, 4),
+    facing: 1,
   };
   w.people.push(p);
-  k.pop = w.people.filter((pp) => pp.kid === kid && pp.hp > 0).length;
+  if (k) k.pop = w.people.filter((pp) => pp.kid === kid && pp.hp > 0).length;
   return p;
 }
 
 export function spawnWolf(w: World): void {
-  // edge of map on land
-  for (let a = 0; a < 30; a++) {
-    const side = roll(w, 4);
-    let x = 0, y = 0;
-    if (side === 0) { x = roll(w, MAP_W); y = 1; }
-    else if (side === 1) { x = roll(w, MAP_W); y = MAP_H - 2; }
-    else if (side === 2) { x = 1; y = roll(w, MAP_H); }
-    else { x = MAP_W - 2; y = roll(w, MAP_H); }
-    if (w.terrain[idx(x, y)] === T.WATER) continue;
+  for (let i = 0; i < 30; i++) {
+    const x = roll(w, MAP_W);
+    const y = roll(w, MAP_H);
+    if (w.terrain[idx(x, y)] !== T.FOREST) continue;
     w.wolves.push({
       id: w.nextId++,
-      x: x + 0.5,
-      y: y + 0.5,
+      x, y,
       hp: 8,
       path: [],
-      lx: x,
-      ly: y,
+      lx: x, ly: y,
       stuck: 0,
+      frame: 0,
     });
     return;
   }
@@ -345,138 +276,101 @@ export function spawnWolf(w: World): void {
 
 export function paint(w: World, x: number, y: number, t: Terrain): void {
   if (!inMap(x, y)) return;
-  const i = idx(x, y);
-  w.terrain[i] = t;
-  if (t === T.FOREST) w.woodLeft[i] = 4;
-  else w.woodLeft[i] = 0;
+  w.terrain[idx(x, y)] = t;
+  w.woodLeft[idx(x, y)] = t === T.FOREST ? 4 : 0;
 }
 
 export function lightning(w: World, x: number, y: number): void {
-  w.shake = 0.4;
-  w.flash = 0.25;
-  // damage nearby
+  w.flash = 0.4;
+  w.shake = 0.3;
   for (const p of w.people) {
-    if (Math.hypot(p.x - x, p.y - y) < 2.5) {
-      p.hp -= 8;
-    }
-  }
-  for (const wolf of w.wolves) {
-    if (Math.hypot(wolf.x - x, wolf.y - y) < 2.5) wolf.hp -= 12;
+    if (Math.hypot(p.x - x, p.y - y) < 3) p.hp -= 8;
   }
   for (const b of w.buildings) {
-    if (Math.hypot(b.x + b.w / 2 - x, b.y + b.h / 2 - y) < 2) {
-      b.hp -= 30;
-    }
+    if (Math.hypot(b.x - x, b.y - y) < 3) b.hp -= 25;
   }
-  // burn forest
-  for (let dy = -1; dy <= 1; dy++) {
-    for (let dx = -1; dx <= 1; dx++) {
-      const nx = (x | 0) + dx;
-      const ny = (y | 0) + dy;
-      if (!inMap(nx, ny)) continue;
-      if (w.terrain[idx(nx, ny)] === T.FOREST) {
-        w.terrain[idx(nx, ny)] = T.GRASS;
-        w.woodLeft[idx(nx, ny)] = 0;
-      }
-    }
-  }
-  log(w, 'Lightning splits the sky.');
+  log(w, 'Lightning strikes!');
 }
 
 export function fertility(w: World, x: number, y: number): void {
-  for (let dy = -2; dy <= 2; dy++) {
-    for (let dx = -2; dx <= 2; dx++) {
-      const nx = (x | 0) + dx;
-      const ny = (y | 0) + dy;
-      if (!inMap(nx, ny)) continue;
-      const i = idx(nx, ny);
-      if (w.terrain[i] === T.GRASS || w.terrain[i] === T.SAND) {
-        w.terrain[i] = T.GRASS;
-      }
-      if (w.terrain[i] === T.GRASS && rng(w) > 0.6) {
-        w.terrain[i] = T.FOREST;
-        w.woodLeft[i] = 3;
-      }
+  for (let dy = -3; dy <= 3; dy++) {
+    for (let dx = -3; dx <= 3; dx++) {
+      const tx = (x | 0) + dx;
+      const ty = (y | 0) + dy;
+      if (!inMap(tx, ty)) continue;
+      const t = w.terrain[idx(tx, ty)];
+      if (t === T.GRASS || t === T.SAND) w.terrain[idx(tx, ty)] = T.FARM;
     }
   }
+  log(w, 'The land grows fertile.');
 }
 
 export function blight(w: World, x: number, y: number): void {
   for (let dy = -3; dy <= 3; dy++) {
     for (let dx = -3; dx <= 3; dx++) {
-      const nx = (x | 0) + dx;
-      const ny = (y | 0) + dy;
-      if (!inMap(nx, ny)) continue;
-      const i = idx(nx, ny);
-      if (w.terrain[i] === T.FARM || w.terrain[i] === T.FOREST) {
-        w.terrain[i] = T.GRASS;
-        w.woodLeft[i] = 0;
-      }
+      const tx = (x | 0) + dx;
+      const ty = (y | 0) + dy;
+      if (!inMap(tx, ty)) continue;
+      if (w.terrain[idx(tx, ty)] === T.FARM) w.terrain[idx(tx, ty)] = T.GRASS;
+      w.woodLeft[idx(tx, ty)] = 0;
     }
   }
-  log(w, 'A blight settles on the land.');
+  log(w, 'Blight withers the crops.');
 }
 
 export function quake(w: World, x: number, y: number): void {
-  w.shake = 0.8;
+  w.shake = 0.5;
   for (const b of w.buildings) {
-    if (Math.hypot(b.x - x, b.y - y) < 8 && (b.kind === 'wall' || b.kind === 'palisade' || b.kind === 'gate')) {
-      b.hp -= 25 + roll(w, 20);
-    }
+    if (Math.hypot(b.x - x, b.y - y) < 8) b.hp -= 15;
   }
   log(w, 'The earth trembles.');
 }
 
 export function log(w: World, text: string, kid?: number): void {
   w.chronicle.unshift({ year: w.year, text, kid });
-  if (w.chronicle.length > 80) w.chronicle.pop();
+  if (w.chronicle.length > 60) w.chronicle.length = 60;
 }
 
 export function nearestTerrain(
   w: World,
   x: number,
   y: number,
-  terrain: Terrain,
-  maxR = 20
+  t: Terrain,
+  radius: number
 ): { x: number; y: number } | null {
-  const cx = x | 0;
-  const cy = y | 0;
-  for (let r = 0; r <= maxR; r++) {
-    for (let dy = -r; dy <= r; dy++) {
-      for (let dx = -r; dx <= r; dx++) {
-        if (Math.abs(dx) !== r && Math.abs(dy) !== r) continue;
-        const nx = cx + dx;
-        const ny = cy + dy;
-        if (!inMap(nx, ny)) continue;
-        if (w.terrain[idx(nx, ny)] === terrain) {
-          if (terrain === T.FOREST && w.woodLeft[idx(nx, ny)] <= 0) continue;
-          return { x: nx, y: ny };
-        }
+  let best: { x: number; y: number } | null = null;
+  let bestD = radius + 1;
+  for (let dy = -radius; dy <= radius; dy++) {
+    for (let dx = -radius; dx <= radius; dx++) {
+      const tx = (x | 0) + dx;
+      const ty = (y | 0) + dy;
+      if (!inMap(tx, ty)) continue;
+      if (w.terrain[idx(tx, ty)] !== t) continue;
+      const d = Math.hypot(dx, dy);
+      if (d < bestD) {
+        bestD = d;
+        best = { x: tx, y: ty };
       }
     }
   }
-  return null;
+  return best;
 }
 
 export function pickAt(w: World, wx: number, wy: number): World['selected'] {
-  const x = wx;
-  const y = wy;
-  // people first
+  const tx = wx | 0;
+  const ty = wy | 0;
   for (const p of w.people) {
-    if (p.hp <= 0) continue;
-    if (Math.hypot(p.x - x, p.y - y) < 0.55) return { type: 'person', id: p.id };
-  }
-  for (const wolf of w.wolves) {
-    if (Math.hypot(wolf.x - x, wolf.y - y) < 0.55) return { type: 'wolf', id: wolf.id };
+    if (p.hp > 0 && Math.hypot(p.x - wx, p.y - wy) < 0.7) {
+      return { type: 'person', id: p.id };
+    }
   }
   for (const b of w.buildings) {
-    if (x >= b.x && y >= b.y && x < b.x + b.w && y < b.y + b.h) {
+    if (tx >= b.x && tx < b.x + b.w && ty >= b.y && ty < b.y + b.h) {
       return { type: 'building', id: b.id };
     }
   }
-  // kingdom keep area
   for (const k of w.kingdoms) {
-    if (Math.hypot(k.keepX + 1 - x, k.keepY + 1 - y) < 3) {
+    if (Math.hypot(k.keepX + 1.5 - wx, k.keepY + 1.5 - wy) < 3) {
       return { type: 'kingdom', id: k.id };
     }
   }
@@ -489,47 +383,28 @@ export function inspect(w: World): string {
     const p = w.people.find((pp) => pp.id === s.id);
     if (!p) return '';
     const k = w.kingdoms.find((kk) => kk.id === p.kid);
-    return `${p.name} · ${p.role} · ${k?.name ?? '?'} · hp ${p.hp}/${p.maxHp} · hunger ${p.hunger | 0}`;
+    return `${p.name} · ${p.role} · ${k?.race ?? ''} · hp ${p.hp | 0} · ${p.task?.kind ?? 'idle'}`;
   }
   if (s.type === 'building') {
     const b = w.buildings.find((bb) => bb.id === s.id);
     if (!b) return '';
-    return `${b.kind} · hp ${b.hp | 0}/${b.maxHp} · ${b.done ? 'done' : `build ${(b.progress * 100) | 0}%`}`;
-  }
-  if (s.type === 'wolf') {
-    const wolf = w.wolves.find((ww) => ww.id === s.id);
-    if (!wolf) return '';
-    return `Wolf · hp ${wolf.hp}`;
+    return `${b.kind} · ${b.w}x${b.h} · hp ${b.hp | 0}/${b.maxHp} · ${b.done ? 'done' : `build ${(b.progress * 100) | 0}%`}`;
   }
   if (s.type === 'kingdom') {
     const k = w.kingdoms.find((kk) => kk.id === s.id);
     if (!k) return '';
     const race = RACE_INFO[k.race ?? 'human']?.label ?? 'Human';
-    const tax = ['none', 'low', 'normal', 'high'][k.tax ?? 1] ?? 'low';
-    const ration = ['half', 'normal', 'extra'][k.rations ?? 1] ?? 'normal';
     let war = '';
     if (k.warTarget) {
       const foe = w.kingdoms.find((kk) => kk.id === k.warTarget);
-      war = foe ? ` · WAR(${k.warGoal ?? 'raid'}) vs ${foe.name}` : ' · at war';
-    } else {
-      // top rival
-      let topH = 0;
-      let topName = '';
-      for (const o of w.kingdoms) {
-        if (o.id === k.id) continue;
-        const h = k.hostility[o.id] ?? 0;
-        if (h > topH) { topH = h; topName = o.name; }
-      }
-      if (topH >= 55) war = ` · rival ${topName} (${topH | 0})`;
-      else if (topH >= 20 && topName) war = ` · vs ${topName} (${topH | 0})`;
+      war = foe ? ` · WAR(${k.warGoal ?? 'raid'}) vs ${foe.name}` : '';
     }
-    return `${k.name} (${race}) · ${k.personality} · stage ${k.castleStage ?? 1} · pop ${k.pop} · P${(k.popularity|0)} · food ${k.food|0} · gold ${(k.gold|0)} · tax ${tax} · rations ${ration} · ${k.intent}${war}`;
+    return `${k.name} (${race}) · stage ${k.castleStage ?? 1} · pop ${k.pop} · P${(k.popularity | 0)} · food ${k.food | 0} · ${k.intent}${war}`;
   }
   return '';
 }
 
 export function saveWorld(w: World): string {
-  // lightweight save
   return JSON.stringify({
     seed: w.seed,
     rngState: w.rngState,
@@ -554,28 +429,34 @@ export function loadWorld(data: string): World | null {
     const d = JSON.parse(data);
     const w = createWorld(d.seed);
     w.rngState = d.rngState;
-    w.terrain = new Uint8Array(d.terrain);
-    w.woodLeft = new Uint8Array(d.woodLeft);
-    w.buildings = d.buildings;
-    w.people = d.people;
-    w.wolves = d.wolves;
-    w.kingdoms = d.kingdoms;
-    // Migrate older saves missing economy / race fields
+    if (d.terrain?.length === MAP_W * MAP_H) {
+      w.terrain = new Uint8Array(d.terrain);
+      w.woodLeft = new Uint8Array(d.woodLeft);
+    }
+    w.buildings = d.buildings || [];
+    w.people = (d.people || []).map((p: Person) => ({
+      ...p,
+      frame: p.frame ?? 0,
+      facing: p.facing ?? 1,
+      path: [],
+    }));
+    w.wolves = (d.wolves || []).map((ww: { frame?: number }) => ({ ...ww, frame: ww.frame ?? 0, path: [] }));
+    w.kingdoms = d.kingdoms || [];
     for (const k of w.kingdoms) {
       if (!k.race) k.race = RACES[k.id % RACES.length];
-      if (k.popularity == null) k.popularity = k.morale ?? 60;
+      if (k.popularity == null) k.popularity = 60;
       if (k.tax == null) k.tax = 1;
       if (k.rations == null) k.rations = 1;
       if (k.gold == null) k.gold = 10;
-      if (k.castleStage == null) k.castleStage = k.secure ? 2 : 1;
+      if (k.castleStage == null) k.castleStage = 1;
     }
-    w.nextId = d.nextId;
-    w.tick = d.tick;
-    w.year = d.year;
-    w.season = d.season;
-    w.chronicle = d.chronicle;
-    w.laws = d.laws;
-    w.favorites = d.favorites;
+    w.nextId = d.nextId || 1;
+    w.tick = d.tick || 0;
+    w.year = d.year || 1;
+    w.season = d.season || 'spring';
+    w.chronicle = d.chronicle || [];
+    w.laws = d.laws || w.laws;
+    w.favorites = d.favorites || [];
     return w;
   } catch {
     return null;

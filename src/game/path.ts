@@ -135,7 +135,11 @@ export function findPath(
 }
 
 export function moveAlong(
-  ent: { x: number; y: number; path: { x: number; y: number }[]; lx: number; ly: number; stuck: number },
+  ent: {
+    x: number; y: number; path: { x: number; y: number }[];
+    lx: number; ly: number; stuck: number;
+    frame?: number; facing?: 1 | -1;
+  },
   speed: number,
   dt: number
 ): boolean {
@@ -144,6 +148,10 @@ export function moveAlong(
   const dx = next.x + 0.5 - ent.x;
   const dy = next.y + 0.5 - ent.y;
   const dist = Math.hypot(dx, dy);
+  if (dx !== 0 && 'facing' in ent) ent.facing = dx >= 0 ? 1 : -1;
+  if ('frame' in ent && dist > 0.05) {
+    ent.frame = ((ent.frame ?? 0) + dt * 8) % 4;
+  }
   if (dist < 0.12) {
     ent.x = next.x + 0.5;
     ent.y = next.y + 0.5;
