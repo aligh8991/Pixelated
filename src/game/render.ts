@@ -1,4 +1,4 @@
-/** Micro/free-pixel renderer */
+/** WorldBox-like free-pixel renderer */
 
 import {
   MAP_W, MAP_H, TILE, CHAR_H, T, PAL,
@@ -7,20 +7,20 @@ import {
 import { personSprite, buildingSprite, wolfSprite, treeSprite } from './sprites';
 
 function terrainColor(t: number, x: number, y: number): string {
-  const n = ((x * 17 + y * 31) & 7);
+  const n = ((x * 17 + y * 31) & 15);
   switch (t) {
     case T.WATER:
-      return n < 2 ? PAL.waterHi : PAL.water;
+      return n < 4 ? PAL.waterHi : n > 12 ? PAL.deepWater : PAL.water;
     case T.SAND:
-      return n < 3 ? PAL.sandHi : PAL.sand;
+      return n < 5 ? PAL.sandHi : PAL.sand;
     case T.GRASS:
-      return n < 2 ? PAL.grassHi : n > 5 ? PAL.grassDark : PAL.grass;
+      return n < 3 ? PAL.grassHi : n > 12 ? PAL.grassDark : PAL.grass;
     case T.FOREST:
-      return n < 3 ? PAL.forestHi : PAL.forest;
+      return n < 5 ? '#356a35' : '#2a5a2a';
     case T.ROCK:
-      return n < 3 ? PAL.rockHi : PAL.rock;
+      return n < 4 ? PAL.rockHi : PAL.rock;
     case T.FARM:
-      return n < 3 ? PAL.farmHi : PAL.farm;
+      return n < 4 ? PAL.farmHi : PAL.farm;
     default:
       return PAL.grass;
   }
@@ -36,98 +36,105 @@ export function drawWorld(ctx: CanvasRenderingContext2D, w: World, cssW: number,
   const tile = TILE * zoom;
 
   ctx.imageSmoothingEnabled = false;
+
+  // Ocean backdrop
   ctx.fillStyle = PAL.deepWater;
   ctx.fillRect(0, 0, cssW, cssH);
 
-  // Visible cell range
-  const x0 = Math.max(0, Math.floor(cam.x / TILE) - 1);
-  const y0 = Math.max(0, Math.floor(cam.y / TILE) - 1);
-  const x1 = Math.min(MAP_W, Math.ceil((cam.x + cssW / zoom) / TILE) + 1);
-  const y1 = Math.min(MAP_H, Math.ceil((cam.y + cssH / zoom) / TILE) + 1);
+  const x0 = Math.max(0, Math.floor(cam.x) - 1);
+  const y0 = Math.max(0, Math.floor(cam.y) - 1);
+  const x1 = Math.min(MAP_W, Math.ceil(cam.x + cssW / tile) + 1);
+  const y1 = Math.min(MAP_H, Math.ceil(cam.y + cssH / tile) + 1);
 
-  const ox = -cam.x * zoom;
-  const oy = -cam.y * zoom;
+  const ox = -cam.x * tile;
+  const oy = -cam.y * tile;
 
-  // Terrain
+  // Terrain fill
   for (let y = y0; y < y1; y++) {
     for (let x = x0; x < x1; x++) {
       const t = w.terrain[y * MAP_W + x];
       ctx.fillStyle = terrainColor(t, x, y);
-      ctx.fillRect(ox + x * tile, oy + y * tile, tile + 0.5, tile + 0.5);
+      ctx.fillRect(ox + x * tile, oy + y * tile, tile + 0.6, tile + 0.6);
     }
   }
 
-  // Soft coast / edge blend (free-pixel feel)
-  if (zoom > 0.6) {
+  // Soft coast blend
+  if (zoom > 0.4) {
     for (let y = y0; y < y1; y++) {
       for (let x = x0; x < x1; x++) {
         const t = w.terrain[y * MAP_W + x];
-        if (t !== T.GRASS && t !== T.SAND) continue;
+        if (t !== T.SAND && t !== T.GRASS) continue;
         const i = y * MAP_W + x;
-        const left = x > 0 ? w.terrain[i - 1] : t;
-        if (left === T.WATER) {
-          ctx.fillStyle = 'rgba(42,106,154,0.25)';
-          ctx.fillRect(ox + x * tile, oy + y * tile, tile * 0.3, tile);
+        if (x > 0 && w.terrain[i - 1] === T.WATER) {
+          ctx.fillStyle = 'rgba(42,106,154,0.28)';
+          ctx.fillRect(ox + x * tile, oy + y * tile, tile * 0.35, tile);
+        }
+        if (y > 0 && w.terrain[i - MAP_W] === T.WATER) {
+          ctx.fillStyle = 'rgba(42,106,154,0.2)';
+          ctx.fillRect(ox + x * tile, oy + y * tile, tile, tile * 0.3);
         }
       }
     }
   }
 
-  // Trees on forest (LOD: fewer when zoomed out)
-  const treeStep = zoom < 0.5 ? 3 : zoom < 0.8 ? 2 : 1;
-  const tree = treeSprite();
-  if (zoom > 0.35) {
+  // Forest trees — free-pixel clumps
+  const treeStep = zoom < 0.4 ? 4 : zoom < 0.7 ? 2 : 1;
+  if (zoom > 0.28) {
     for (let y = y0; y < y1; y += treeStep) {
       for (let x = x0; x < x1; x += treeStep) {
         if (w.terrain[y * MAP_W + x] !== T.FOREST) continue;
         if (w.woodLeft[y * MAP_W + x] <= 0) continue;
-        const jitter = ((x * 13 + y * 7) & 3);
-        const sx = ox + x * tile + jitter;
-        const sy = oy + y * tile - tile * 0.3;
-        ctx.drawImage(tree, sx, sy, tile * 0.95, tile * 1.15);
+        const v = (x * 3 + y * 7) & 3;
+        const tree = treeSprite(v);
+        const jx = ((x * 13) & 5) - 2;
+        const jy = ((y * 11) & 5) - 2;
+        const sx = ox + x * tile + jx * zoom;
+        const sy = oy + y * tile - tile * 0.35 + jy * zoom;
+        const s = tile * (1.1 + (v % 3) * 0.1);
+        ctx.drawImage(tree, sx, sy, s, s * 1.15);
       }
     }
   }
 
-  // Buildings (sorted by y for simple depth)
+  // Buildings sorted by bottom for depth
   const builds = w.buildings
     .filter((b) => b.x + b.w >= x0 && b.x <= x1 && b.y + b.h >= y0 && b.y <= y1)
     .slice()
     .sort((a, b) => a.y + a.h - (b.y + b.h));
 
-  for (const b of builds) {
-    drawBuilding(ctx, w, b, ox, oy, tile, zoom);
-  }
+  for (const b of builds) drawBuilding(ctx, w, b, ox, oy, tile, zoom);
 
-  // Units — hide if inside a done building footprint
-  const people = w.people.filter((p) => p.hp > 0);
-  for (const p of people) {
+  // Units
+  for (const p of w.people) {
+    if (p.hp <= 0) continue;
     if (p.x < x0 - 1 || p.x > x1 + 1 || p.y < y0 - 1 || p.y > y1 + 1) continue;
     if (isInsideBuilding(w, p.x, p.y)) continue;
     drawPerson(ctx, w, p, ox, oy, tile, zoom);
   }
 
-  // Wolves
   for (const wolf of w.wolves) {
     if (wolf.hp <= 0) continue;
     if (wolf.x < x0 || wolf.x > x1 || wolf.y < y0 || wolf.y > y1) continue;
     const strip = wolfSprite();
     const fw = strip.width / 4;
     const frame = (wolf.frame | 0) % 4;
-    const sx = ox + wolf.x * tile;
-    const sy = oy + wolf.y * tile - 2 * zoom;
-    ctx.drawImage(strip, frame * fw, 0, fw, strip.height, sx, sy, 12 * zoom, 8 * zoom);
+    ctx.drawImage(
+      strip,
+      frame * fw, 0, fw, strip.height,
+      ox + wolf.x * tile,
+      oy + wolf.y * tile - 3 * zoom,
+      14 * zoom,
+      10 * zoom
+    );
   }
 
-  // Projectiles
   for (const pr of w.projectiles) {
-    ctx.fillStyle = pr.kind === 'arrow' ? '#c0c0a0' : '#6a6a6a';
+    ctx.fillStyle = pr.kind === 'arrow' ? '#d0d0b0' : '#6a6a6a';
     ctx.beginPath();
     ctx.arc(ox + pr.x * tile, oy + pr.y * tile, (pr.kind === 'arrow' ? 1.5 : 3) * zoom, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // Flash / shake overlay
   if (w.flash > 0) {
     ctx.fillStyle = `rgba(255,255,220,${Math.min(0.35, w.flash)})`;
     ctx.fillRect(0, 0, cssW, cssH);
@@ -163,18 +170,14 @@ function drawBuilding(
   const bh = b.h * tile;
 
   if (!b.done) {
-    // construction scaffold
-    ctx.globalAlpha = 0.35 + b.progress * 0.65;
+    ctx.globalAlpha = 0.3 + b.progress * 0.7;
     ctx.drawImage(img, sx, sy, bw, bh);
     ctx.globalAlpha = 1;
-    ctx.strokeStyle = 'rgba(255,255,255,0.35)';
-    ctx.strokeRect(sx, sy, bw * b.progress, bh);
   } else {
     ctx.drawImage(img, sx, sy, bw, bh);
   }
 
-  // HP bar if damaged
-  if (b.done && b.hp < b.maxHp * 0.95 && zoom > 0.5) {
+  if (b.done && b.hp < b.maxHp * 0.95 && zoom > 0.45) {
     const pct = Math.max(0, b.hp / b.maxHp);
     ctx.fillStyle = '#1a1a1a';
     ctx.fillRect(sx + 2, sy - 4 * zoom, bw - 4, 2 * zoom);
@@ -192,11 +195,10 @@ function drawPerson(
   tile: number,
   zoom: number
 ) {
-  if (zoom < 0.3) {
-    // LOD: dot
+  if (zoom < 0.28) {
     const k = kingdomOf(w, p.kid);
     ctx.fillStyle = k?.color ?? '#ccc';
-    ctx.fillRect(ox + p.x * tile, oy + p.y * tile, 2 * zoom, 2 * zoom);
+    ctx.fillRect(ox + p.x * tile, oy + p.y * tile, Math.max(2, 2.5 * zoom), Math.max(2, 2.5 * zoom));
     return;
   }
 
@@ -205,10 +207,10 @@ function drawPerson(
   const strip = personSprite(p.role, race, p.color || k?.color || '#888');
   const fw = strip.width / 4;
   const frame = (p.frame | 0) % 4;
-  const pw = 10 * zoom;
-  const ph = CHAR_H * zoom;
-  const sx = ox + p.x * tile - pw * 0.3;
-  const sy = oy + p.y * tile - ph * 0.75;
+  const pw = 12 * zoom;
+  const ph = 16 * zoom;
+  const sx = ox + p.x * tile - pw * 0.35;
+  const sy = oy + p.y * tile - ph * 0.8;
 
   ctx.save();
   if (p.facing < 0) {
@@ -219,42 +221,4 @@ function drawPerson(
     ctx.drawImage(strip, frame * fw, 0, fw, strip.height, sx, sy, pw, ph);
   }
   ctx.restore();
-}
-
-
-/** Small overview map */
-export function drawMinimap(
-  ctx: CanvasRenderingContext2D,
-  w: World,
-  mx: number,
-  my: number,
-  size: number
-) {
-  const cell = size / Math.max(MAP_W, MAP_H);
-  ctx.fillStyle = 'rgba(0,0,0,0.55)';
-  ctx.fillRect(mx - 2, my - 2, size + 4, size + 4);
-  // sample terrain
-  const step = Math.max(1, (MAP_W / size) | 0);
-  for (let y = 0; y < MAP_H; y += step) {
-    for (let x = 0; x < MAP_W; x += step) {
-      const t = w.terrain[y * MAP_W + x];
-      ctx.fillStyle =
-        t === T.WATER ? '#1a3a5c' :
-        t === T.SAND ? '#c2b280' :
-        t === T.FOREST ? '#2d5a2d' :
-        t === T.ROCK ? '#6a6a6a' :
-        t === T.FARM ? '#8a9a3a' : '#4a8a4a';
-      ctx.fillRect(mx + x * cell, my + y * cell, cell * step + 0.5, cell * step + 0.5);
-    }
-  }
-  for (const k of w.kingdoms) {
-    ctx.fillStyle = k.color;
-    ctx.fillRect(mx + k.keepX * cell - 1, my + k.keepY * cell - 1, 3, 3);
-  }
-  // camera rect
-  const cam = w.camera;
-  const vw = (ctx.canvas.clientWidth / (TILE * cam.zoom)) * cell;
-  const vh = (ctx.canvas.clientHeight / (TILE * cam.zoom)) * cell;
-  ctx.strokeStyle = 'rgba(255,255,255,0.7)';
-  ctx.strokeRect(mx + cam.x * cell, my + cam.y * cell, vw, vh);
 }
