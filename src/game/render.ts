@@ -30,7 +30,7 @@ function kingdomOf(w: World, kid: number): Kingdom | undefined {
   return w.kingdoms.find((k) => k.id === kid);
 }
 
-export function render(ctx: CanvasRenderingContext2D, w: World, cssW: number, cssH: number) {
+export function drawWorld(ctx: CanvasRenderingContext2D, w: World, cssW: number, cssH: number) {
   const cam = w.camera;
   const zoom = cam.zoom;
   const tile = TILE * zoom;
@@ -219,4 +219,42 @@ function drawPerson(
     ctx.drawImage(strip, frame * fw, 0, fw, strip.height, sx, sy, pw, ph);
   }
   ctx.restore();
+}
+
+
+/** Small overview map */
+export function drawMinimap(
+  ctx: CanvasRenderingContext2D,
+  w: World,
+  mx: number,
+  my: number,
+  size: number
+) {
+  const cell = size / Math.max(MAP_W, MAP_H);
+  ctx.fillStyle = 'rgba(0,0,0,0.55)';
+  ctx.fillRect(mx - 2, my - 2, size + 4, size + 4);
+  // sample terrain
+  const step = Math.max(1, (MAP_W / size) | 0);
+  for (let y = 0; y < MAP_H; y += step) {
+    for (let x = 0; x < MAP_W; x += step) {
+      const t = w.terrain[y * MAP_W + x];
+      ctx.fillStyle =
+        t === T.WATER ? '#1a3a5c' :
+        t === T.SAND ? '#c2b280' :
+        t === T.FOREST ? '#2d5a2d' :
+        t === T.ROCK ? '#6a6a6a' :
+        t === T.FARM ? '#8a9a3a' : '#4a8a4a';
+      ctx.fillRect(mx + x * cell, my + y * cell, cell * step + 0.5, cell * step + 0.5);
+    }
+  }
+  for (const k of w.kingdoms) {
+    ctx.fillStyle = k.color;
+    ctx.fillRect(mx + k.keepX * cell - 1, my + k.keepY * cell - 1, 3, 3);
+  }
+  // camera rect
+  const cam = w.camera;
+  const vw = (ctx.canvas.clientWidth / (TILE * cam.zoom)) * cell;
+  const vh = (ctx.canvas.clientHeight / (TILE * cam.zoom)) * cell;
+  ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+  ctx.strokeRect(mx + cam.x * cell, my + cam.y * cell, vw, vh);
 }
