@@ -3,14 +3,14 @@
  */
 
 import './style.css';
-import { TICK_DT, T, TILE, type Tool, type Terrain, type World } from './game/types';
+import { TICK_DT, T, TILE, MAP_W, MAP_H, type Tool, type Terrain, type World } from './game/types';
 import {
   createWorld, paint, lightning, fertility, blight, quake,
   plantKingdom, pickAt, inspect, saveWorld, loadWorld, log,
 } from './game/world';
 import { tick } from './game/sim';
 import { sparkWar, forceTruce, inspire, fear } from './game/combat';
-import { drawWorld, drawMinimap } from './game/render'
+import { drawWorld } from './game/render'
 
 /** Bright filled WorldBox-style icons */
 const ICONS: Record<string, string> = {
@@ -217,7 +217,7 @@ function onTool(id: string): void {
     const data = localStorage.getItem('pixelated-save');
     if (!data) return;
     const loaded = loadWorld(data);
-    if (loaded) { world = loaded; log(world, 'World loaded.'); }
+    if (loaded) { world = loaded; centerCamera(); log(world, 'World loaded.'); }
     return;
   }
   lawsPanel.classList.remove('open');
@@ -234,6 +234,7 @@ renderTools();
 document.getElementById('btn-start')!.addEventListener('click', () => {
   titleScreen.classList.add('hidden');
   hud.style.display = 'block';
+  centerCamera();
   running = true;
   last = performance.now();
   requestAnimationFrame(frame);
@@ -264,15 +265,23 @@ function resize(): void {
   canvas.style.height = window.innerHeight + 'px';
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
-window.addEventListener('resize', resize);
+window.addEventListener('resize', () => { resize(); });
 resize();
+centerCamera();
 
 function screenToWorld(sx: number, sy: number): { x: number; y: number } {
   const cam = world.camera;
   return {
-    x: cam.x + (sx - window.innerWidth / 2) / (cam.zoom * TILE),
-    y: cam.y + (sy - window.innerHeight / 2) / (cam.zoom * TILE),
+    x: cam.x + sx / (cam.zoom * TILE),
+    y: cam.y + sy / (cam.zoom * TILE),
   };
+}
+
+/** Center camera on map middle */
+function centerCamera(): void {
+  const z = world.camera.zoom;
+  world.camera.x = MAP_W / 2 - window.innerWidth / (2 * z * TILE);
+  world.camera.y = MAP_H / 2 - window.innerHeight / (2 * z * TILE);
 }
 
 let dragging = false;
@@ -306,14 +315,14 @@ canvas.addEventListener('touchmove', (e) => {
     const dist = touchDist(e.touches[0], e.touches[1]);
     const midX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
     const midY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
-    const { x: wx, y: wy } = screenToWorld(pinchMidX, pinchMidY);
     const factor = dist / Math.max(1, pinchStartDist);
-    const newZoom = Math.max(0.35, Math.min(3.5, pinchStartZoom * factor));
-    world.camera.x = wx - (wx - world.camera.x) * (world.camera.zoom / newZoom);
-    world.camera.y = wy - (wy - world.camera.y) * (world.camera.zoom / newZoom);
+    const newZoom = Math.max(0.25, Math.min(4, pinchStartZoom * factor));
+    // world point under previous midpoint
+    const wx = world.camera.x + pinchMidX / (world.camera.zoom * TILE);
+    const wy = world.camera.y + pinchMidY / (world.camera.zoom * TILE);
     world.camera.zoom = newZoom;
-    world.camera.x -= (midX - pinchMidX) / (newZoom * TILE);
-    world.camera.y -= (midY - pinchMidY) / (newZoom * TILE);
+    world.camera.x = wx - midX / (newZoom * TILE);
+    world.camera.y = wy - midY / (newZoom * TILE);
     pinchMidX = midX; pinchMidY = midY;
   }
 }, { passive: false });
@@ -339,8 +348,8 @@ canvas.addEventListener('pointerdown', (e) => {
   if (world.tool === 'fire') {
     for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
       const nx = tx + dx, ny = ty + dy;
-      if (nx < 0 || ny < 0 || nx >= 96 || ny >= 96) continue;
-      const i = ny * 96 + nx;
+      if (nx < 0 || ny < 0 || nx >= MAP_W || ny >= MAP_H) continue;
+      const i = ny * MAP_W + nx;
       if (world.terrain[i] === T.FOREST) { world.terrain[i] = T.GRASS; world.woodLeft[i] = 0; }
     }
     world.flash = 0.15; log(world, 'Fire races through the trees.'); return;
@@ -348,8 +357,8 @@ canvas.addEventListener('pointerdown', (e) => {
   if (world.tool === 'rain') {
     for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
       const nx = tx + dx, ny = ty + dy;
-      if (nx < 0 || ny < 0 || nx >= 96 || ny >= 96) continue;
-      if (world.terrain[ny * 96 + nx] === T.SAND) world.terrain[ny * 96 + nx] = T.GRASS;
+      if (nx < 0 || ny < 0 || nx >= MAP_W || ny >= MAP_H) continue;
+      if (world.terrain[ny * MAP_W + nx] === T.SAND) world.terrain[ny * 96 + nx] = T.GRASS;
     }
     log(world, 'Rain softens the earth.'); return;
   }
@@ -389,12 +398,13 @@ canvas.addEventListener('pointercancel', () => { dragging = false; painting = fa
 
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
-  const { x, y } = screenToWorld(e.clientX, e.clientY);
+  const wx = world.camera.x + e.clientX / (world.camera.zoom * TILE);
+  const wy = world.camera.y + e.clientY / (world.camera.zoom * TILE);
   const factor = e.deltaY > 0 ? 0.9 : 1.1;
   const newZoom = Math.max(0.25, Math.min(4, world.camera.zoom * factor));
-  world.camera.x = x - (x - world.camera.x) * (world.camera.zoom / newZoom);
-  world.camera.y = y - (y - world.camera.y) * (world.camera.zoom / newZoom);
   world.camera.zoom = newZoom;
+  world.camera.x = wx - e.clientX / (newZoom * TILE);
+  world.camera.y = wy - e.clientY / (newZoom * TILE);
 }, { passive: false });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
@@ -409,8 +419,6 @@ function frame(now: number): void {
   if (world.shake > 0) world.shake = Math.max(0, world.shake - realDt);
   if (world.flash > 0) world.flash = Math.max(0, world.flash - realDt);
   drawWorld(ctx, world, window.innerWidth, window.innerHeight);
-  // minimap above power bar
-  drawMinimap(ctx, world, window.innerWidth - 118, window.innerHeight - 200, 100);
   updateHud();
   requestAnimationFrame(frame);
 }
